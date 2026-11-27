@@ -4,17 +4,17 @@ Parametric vector source and reproducible generator for the `Lull` macOS app ico
 
 ## Design
 
-Built in the shared machined architectural slab family of `kip`, `hark`, `gaze`, `zoet`, `quiet`, and `beck`, tuned for Lull's calm visual-rest aesthetic:
+Built in the shared machined architectural slab family of `kip`, `hark`, `zoet`, `quiet`, and `beck`:
 
-- **Plate**: 824×824 superellipse (`n = 5`) on a 1024×1024 canvas (100 px macOS safe margin), deep warm twilight-charcoal gradient (`#262E2E → #171B1C → #0F1213`) with a restrained top-light rim highlight.
-- **Mark**: Two precision-milled horizontal forms — a gently bowed upper eyelid arch and a grounded lower horizon bar — cradling a luminous mist-sage distant focal point (`#B8DFD0 → #7FB9A5`), evoking the 6-meter distant gaze at the heart of eye rest.
+- **Plate**: 824×824 superellipse (`n = 5`) on a 1024×1024 canvas (100 px macOS safe margin), solid obsidian `#141416`.
+- **Mark**: A pure Euclidean disc (`R = 254 px`) cleaved along a `-10°` oblique horizon into two precision-milled shutter slabs — a heavier lowering upper dome (the resting lid) and a poised, softly offset lower horizon segment — finished with tangent-matched circular corner fillets (`26 px`) and brushed warm-silver top-left lighting.
 - **Optical variants**:
-  - `appicon.svg` (`> 32 px`): top-left lit warm porcelain slabs (`#FCFBF8 → #DFDDD5`), mist-sage radial orb, and soft ambient lift shadow.
-  - `appicon-flat.svg` (`24–32 px`): crisp flat `#FAF9F5` slabs and `#9AD0BC` dot on solid `#171C1D` with widened aperture.
-  - `appicon-small.svg` (`16 px`): high-contrast simplified geometry with generous spacing for 16×16 pixel clarity.
+  - `appicon.svg` (`> 32 px`): warm-silver linear gradients (`#FFFFFF → #EFECE5` upper dome, `#FFFFFF → #B0ABA1` lower cradle) with a soft lift drop shadow.
+  - `appicon-flat.svg` (`24–32 px`): flat `#FAF9F6` / `#E6E3DC` with a wider negative-space slit for crisp small-size legibility.
+  - `appicon-small.svg` (`16 px`): high-contrast bold slabs with a generous aperture for 16×16 pixel clarity.
 - **Menu bar template icons**:
-  - `tray-active.png` (32×32 `@2x` monochrome template): calm arched eyelid + dot.
-  - `tray-suppressed.png` (32×32 `@2x` monochrome template): hollow resting mark with a subtle diagonal shield slash indicating active meeting/projection suppression.
+  - `tray-active.png` (32×32 `@2x` monochrome template): cleaved resting-shutter silhouette.
+  - `tray-suppressed.png` (32×32 `@2x` monochrome template): muted shutter with diagonal shield slash indicating active meeting/projection suppression.
 
 ## Regenerating
 

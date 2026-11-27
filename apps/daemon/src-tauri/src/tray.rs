@@ -201,6 +201,7 @@ fn build_menu(app: &AppHandle, snap: &UiSnapshot) -> tauri::Result<Menu<tauri::W
 }
 
 fn handle_menu_action(app: &AppHandle, id: &str) {
+    tracing::info!(menu_id = id, "tray menu item clicked");
     let state = app.state::<DaemonState>();
     match id {
         ID_BREAK_NOW => {

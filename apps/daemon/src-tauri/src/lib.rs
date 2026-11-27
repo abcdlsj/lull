@@ -384,12 +384,18 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Lull daemon");
 
-    // Keep the daemon resident with 0 WebViews whenever dynamic windows close.
-    app.run(|_app_handle, event| {
-        if let RunEvent::ExitRequested { api, code, .. } = event {
+    // Keep the daemon resident with 0 WebViews whenever dynamic windows close,
+    // and open Settings when the user explicitly re-launches Lull.app from Finder/Spotlight.
+    app.run(|app_handle, event| match event {
+        RunEvent::ExitRequested { api, code, .. } => {
             if code.is_none() {
                 api.prevent_exit();
             }
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => {
+            windows::open_settings_window(app_handle);
+        }
+        _ => {}
     });
 }

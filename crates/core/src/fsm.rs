@@ -134,6 +134,9 @@ pub struct FsmEngine {
     /// Soft-landing timer after suppression lifts.
     grace_started_ms: u64,
     last_suppression_reasons: Vec<SuppressionReason>,
+    /// Suppression reasons already active when the user manually clicked "Break Now",
+    /// so an explicit manual break is not aborted 500ms later by pre-existing suppression.
+    manual_break_ignored_reasons: Vec<SuppressionReason>,
     /// Tracks continuous screen-lock duration during Focusing for idle credit.
     screen_locked_since_ms: Option<u64>,
 }
@@ -165,6 +168,7 @@ impl FsmEngine {
             active_challenge: None,
             grace_started_ms: 0,
             last_suppression_reasons: Vec::new(),
+            manual_break_ignored_reasons: Vec::new(),
             screen_locked_since_ms: None,
         }
     }
@@ -259,8 +263,19 @@ impl FsmEngine {
             return cmds;
         }
 
-        // Highest-priority preemption: any active suppression immediately aborts PreBreakCue or Break.
-        if suppressed_now {
+        // Highest-priority preemption: any active suppression immediately aborts PreBreakCue or Break
+        // (ignoring only pre-existing reasons snapshotted when the user manually clicked "Break Now").
+        let preempt_suppressed = if matches!(self.phase, Phase::BreakLocked | Phase::BreakSkippable)
+            && !self.manual_break_ignored_reasons.is_empty()
+        {
+            self.last_suppression_reasons
+                .iter()
+                .any(|r| !self.manual_break_ignored_reasons.contains(r))
+        } else {
+            suppressed_now
+        };
+
+        if preempt_suppressed {
             match self.phase {
                 Phase::PreBreakCue => {
                     cmds.push(Command::HidePreBreakHud);
@@ -276,6 +291,7 @@ impl FsmEngine {
                     });
                     self.active_challenge = None;
                     self.active_friction = None;
+                    self.manual_break_ignored_reasons.clear();
                     self.phase = Phase::Suppressed;
                     return cmds;
                 }
@@ -542,6 +558,7 @@ impl FsmEngine {
         self.pending_kind = Self::compute_next_kind(&self.config, &self.runtime);
         self.active_challenge = None;
         self.active_friction = None;
+        self.manual_break_ignored_reasons.clear();
     }
 
     fn reset_micro_progress(&mut self) {
@@ -582,7 +599,8 @@ impl FsmEngine {
 
     /// Triggered from the menu bar ("立即进入微休").
     pub fn trigger_break_now(&mut self, now_ms: u64, kind: BreakKind) -> Vec<Command> {
-        let mut cmds = vec![Command::PreWarmOverlays { kind }];
+        self.manual_break_ignored_reasons = self.last_suppression_reasons.clone();
+        let mut cmds = Vec::new();
         self.enter_break_locked(now_ms, kind, &mut cmds);
         cmds
     }
@@ -1230,5 +1248,38 @@ unlock_mode = "hold_esc"
         let (_, _) = step_seconds(&mut fsm, t, 60, &sig);
         assert_eq!(fsm.phase(), Phase::Focusing);
         assert_eq!(fsm.runtime_state().completed_micros_since_long, 0);
+    }
+
+    #[test]
+    fn manual_break_now_survives_preexisting_suppression_but_aborts_on_new_mirroring() {
+        let mut fsm = FsmEngine::new(fast_config(), RuntimeState::default());
+        let mut sig = active_signals();
+        sig.external_displays.push(DisplayFingerprint {
+            id: "vendor:1111-model:2222-serial:3".to_string(),
+            name: "Desk HDMI".to_string(),
+            is_builtin: false,
+            is_virtual_or_airplay: false,
+        });
+        fsm.tick(0, &sig);
+        fsm.tick(1000, &sig);
+        assert_eq!(fsm.phase(), Phase::Suppressed);
+
+        // User explicitly clicks "Break Now": must stay in BreakLocked across subsequent ticks
+        fsm.trigger_break_now(2000, BreakKind::Micro);
+        assert_eq!(fsm.phase(), Phase::BreakLocked);
+        fsm.tick(3000, &sig);
+        assert_eq!(fsm.phase(), Phase::BreakLocked);
+
+        // If a NEW urgent suppression starts mid-break (e.g. mirroring turned on), still abort immediately
+        let mut mirrored = sig.clone();
+        mirrored.display_mirrored = true;
+        let cmds = fsm.tick(3500, &mirrored);
+        assert_eq!(fsm.phase(), Phase::Suppressed);
+        assert!(cmds.iter().any(|c| matches!(
+            c,
+            Command::DismissOverlaysImmediately {
+                reason: DismissReason::Suppressed
+            }
+        )));
     }
 }

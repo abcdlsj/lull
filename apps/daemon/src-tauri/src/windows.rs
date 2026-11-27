@@ -42,25 +42,26 @@ pub fn show_pre_break_hud(app: &AppHandle, snap: &UiSnapshot) {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
-        .visible(false);
+        .visible(true);
 
-        if let Ok(win) = builder.build() {
-            #[cfg(target_os = "macos")]
-            if let Ok(ptr) = win.ns_window() {
-                unsafe {
-                    lull_platform_macos::panel::configure_pre_break_hud(ptr, &display);
+        match builder.build() {
+            Ok(win) => {
+                #[cfg(target_os = "macos")]
+                if let Ok(ptr) = win.ns_window() {
+                    unsafe {
+                        lull_platform_macos::panel::configure_pre_break_hud(ptr, &display);
+                    }
                 }
+                let _ = win.emit("lull://snapshot", &snap_clone);
             }
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = win.show();
+            Err(e) => {
+                tracing::error!(error = %e, "failed to create pre-break HUD window");
             }
-            let _ = win.emit("lull://snapshot", &snap_clone);
         }
     });
 }
 
-/// Immediately closes and destroys the Pre-Break HUD WebView to keep idle RSS < 15 MB.
+/// Immediately closes and destroys the Pre-Break HUD WebView to keep idle RSS minimal.
 pub fn hide_pre_break_hud(app: &AppHandle) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -76,55 +77,51 @@ pub fn hide_pre_break_hud(app: &AppHandle) {
     });
 }
 
-/// T-15s JIT Pre-Warm: spawns transparent (`alpha = 0`, `ignoresMouseEvents = true`)
-/// overlay WebViews for every connected physical display so T-0 fade-in has 0ms flash.
-pub fn prewarm_overlays(app: &AppHandle) {
-    let app_clone = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let state = app_clone.state::<DaemonState>();
-        // Bump generation so any pending T+3s teardown from a prior break is cancelled.
-        state.overlay_gen.fetch_add(1, Ordering::SeqCst);
+/// Main-thread helper that builds pre-warmed overlay windows for every connected display.
+/// Returns `true` if new windows were freshly built (vs. already pre-warmed).
+fn ensure_overlays_built_on_main(app: &AppHandle) -> (Vec<DisplayInfo>, u32, bool) {
+    let state = app.state::<DaemonState>();
+    let displays = state.platform.list_displays();
+    if displays.is_empty() {
+        return (Vec::new(), 0, false);
+    }
 
-        // If overlays already exist, simply ensure they stay pre-warmed.
+    let primary_id = state
+        .platform
+        .cursor_display()
+        .map(|d| d.display_id)
+        .unwrap_or(displays[0].display_id);
+
+    {
+        let existing = state.overlay_labels.lock();
+        if existing.len() == displays.len()
+            && !existing.is_empty()
+            && existing
+                .iter()
+                .all(|lbl| app.get_webview_window(lbl).is_some())
         {
-            let existing = state.overlay_labels.lock();
-            if !existing.is_empty()
-                && existing
-                    .iter()
-                    .all(|lbl| app_clone.get_webview_window(lbl).is_some())
-            {
-                return;
-            }
+            return (displays, primary_id, false);
         }
+    }
 
-        let displays = state.platform.list_displays();
-        if displays.is_empty() {
-            return;
+    // Tear down any stale overlays before rebuilding for the current display topology.
+    let stale = std::mem::take(&mut *state.overlay_labels.lock());
+    for lbl in stale {
+        if let Some(win) = app.get_webview_window(&lbl) {
+            let _ = win.destroy();
         }
+    }
 
-        let primary_id = state
-            .platform
-            .cursor_display()
-            .map(|d| d.display_id)
-            .unwrap_or(displays[0].display_id);
+    let mut labels = Vec::with_capacity(displays.len());
+    for (idx, disp) in displays.iter().enumerate() {
+        let is_primary = disp.display_id == primary_id;
+        let role = if is_primary { "primary" } else { "secondary" };
+        let label = format!("overlay-{idx}");
+        let url = format!("overlay.html?role={role}");
 
-        let mut labels = Vec::with_capacity(displays.len());
-        for (idx, disp) in displays.iter().enumerate() {
-            let is_primary = disp.display_id == primary_id;
-            let role = if is_primary { "primary" } else { "secondary" };
-            let label = format!("overlay-{idx}");
-            let url = format!("overlay.html?role={role}");
-
-            if let Some(old) = app_clone.get_webview_window(&label) {
-                let _ = old.destroy();
-            }
-
-            let builder = WebviewWindowBuilder::new(
-                &app_clone,
-                &label,
-                WebviewUrl::App(url.into()),
-            )
+        let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
             .title("Lull")
+            .position(disp.x, disp.y)
             .inner_size(disp.width.max(320.0), disp.height.max(240.0))
             .resizable(false)
             .decorations(false)
@@ -133,9 +130,10 @@ pub fn prewarm_overlays(app: &AppHandle) {
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
-            .visible(false);
+            .visible(true);
 
-            if let Ok(win) = builder.build() {
+        match builder.build() {
+            Ok(win) => {
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
                     unsafe {
@@ -144,59 +142,59 @@ pub fn prewarm_overlays(app: &AppHandle) {
                 }
                 labels.push(label);
             }
+            Err(e) => {
+                tracing::error!(label, error = %e, "failed to create overlay window");
+            }
         }
+    }
 
-        *state.overlay_labels.lock() = labels;
+    *state.overlay_labels.lock() = labels;
+    (displays, primary_id, true)
+}
+
+/// T-15s JIT Pre-Warm: spawns transparent (`alpha = 0`, `ignoresMouseEvents = true`)
+/// overlay WebViews for every connected physical display so T-0 fade-in has 0ms flash.
+pub fn prewarm_overlays(app: &AppHandle) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = app_clone.state::<DaemonState>();
+        state.overlay_gen.fetch_add(1, Ordering::SeqCst);
+        let _ = ensure_overlays_built_on_main(&app_clone);
     });
 }
 
-/// T-0 smooth fade-in across all displays + independent Rust-native Watchdog Timer
+/// T-0 reveal across all displays + independent Rust-native Watchdog Timer
 /// (DESIGN.md Section 6.2.1: guarantees overlay destruction even if WebView freezes).
 pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdog_sec: u32) {
     let state = app.state::<DaemonState>();
     let gen = state.overlay_gen.fetch_add(1, Ordering::SeqCst) + 1;
 
-    // Ensure overlays exist (e.g., when triggered manually via "立即进入微休").
-    let needs_prewarm = {
-        let labels = state.overlay_labels.lock();
-        labels.is_empty()
-            || labels
-                .iter()
-                .any(|lbl| app.get_webview_window(lbl).is_none())
-    };
-    if needs_prewarm {
-        prewarm_overlays(app);
-    }
-
     let app_reveal = app.clone();
     let snap_reveal = snap.clone();
     let _ = app.run_on_main_thread(move || {
+        let (displays, primary_id, freshly_built) = ensure_overlays_built_on_main(&app_reveal);
         let state = app_reveal.state::<DaemonState>();
-        let displays = state.platform.list_displays();
-        let primary_id = state
-            .platform
-            .cursor_display()
-            .map(|d| d.display_id)
-            .or_else(|| displays.first().map(|d| d.display_id))
-            .unwrap_or(0);
-
         let labels = state.overlay_labels.lock().clone();
+
         for (idx, label) in labels.iter().enumerate() {
-            if let Some(win) = app_reveal.get_webview_window(label) {
-                let is_primary = displays
-                    .get(idx)
-                    .map(|d| d.display_id == primary_id)
-                    .unwrap_or(idx == 0);
+            if let (Some(win), Some(disp)) = (app_reveal.get_webview_window(label), displays.get(idx))
+            {
+                let is_primary = disp.display_id == primary_id;
+                let _ = win.show();
                 let _ = win.emit("lull://snapshot", &snap_reveal);
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
                     unsafe {
-                        lull_platform_macos::panel::reveal_break_overlay(ptr, is_primary);
+                        lull_platform_macos::panel::reveal_break_overlay(
+                            ptr,
+                            disp,
+                            is_primary,
+                            !freshly_built,
+                        );
                     }
                 }
                 #[cfg(not(target_os = "macos"))]
                 {
-                    let _ = win.show();
                     if is_primary {
                         let _ = win.set_focus();
                     }
@@ -217,11 +215,10 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
                     watchdog_sec,
                     "Rust watchdog expired; forcing immediate overlay teardown"
                 );
-                let cmds = state.fsm.lock().emergency_failsafe();
+                let _ = state.fsm.lock().emergency_failsafe();
                 dismiss_overlays_immediately(&app_wd);
                 let snap = state.snapshot();
                 crate::tray::sync_tray(&app_wd, &snap);
-                let _ = cmds;
             }
         })
         .ok();
@@ -253,7 +250,7 @@ pub fn dismiss_overlays_immediately(app: &AppHandle) {
 }
 
 /// Smoothly fades out overlays, restores previous frontmost app focus immediately,
-/// and destroys WebView instances after `delay_sec` (default 3s) so RSS returns < 15 MB.
+/// and destroys WebView instances after `delay_sec` (default 3s) so RSS returns to baseline.
 pub fn fade_and_schedule_teardown(app: &AppHandle, delay_sec: u32) {
     let state = app.state::<DaemonState>();
     let gen = state.overlay_gen.fetch_add(1, Ordering::SeqCst) + 1;
@@ -323,8 +320,12 @@ pub fn refresh_overlay_bounds(app: &AppHandle, displays: &[DisplayInfo]) {
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
                     unsafe {
-                        lull_platform_macos::panel::configure_break_overlay_prewarm(ptr, disp);
-                        lull_platform_macos::panel::reveal_break_overlay(ptr, idx == 0);
+                        lull_platform_macos::panel::reveal_break_overlay(
+                            ptr,
+                            disp,
+                            idx == 0,
+                            false,
+                        );
                     }
                 }
                 #[cfg(not(target_os = "macos"))]
@@ -336,12 +337,20 @@ pub fn refresh_overlay_bounds(app: &AppHandle, displays: &[DisplayInfo]) {
     });
 }
 
-/// Opens the declarative Settings window on-demand; destroyed automatically when closed.
+/// Opens the declarative Settings window on-demand and activates the app so it always
+/// rises above fullscreen or active foreground apps.
 pub fn open_settings_window(app: &AppHandle) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(win) = app_clone.get_webview_window(SETTINGS_LABEL) {
             let _ = win.show();
+            let _ = win.unminimize();
+            #[cfg(target_os = "macos")]
+            if let Ok(ptr) = win.ns_window() {
+                unsafe {
+                    lull_platform_macos::panel::activate_app_and_focus_window(ptr);
+                }
+            }
             let _ = win.set_focus();
             return;
         }
@@ -354,16 +363,23 @@ pub fn open_settings_window(app: &AppHandle) {
         .inner_size(560.0, 620.0)
         .min_inner_size(500.0, 520.0)
         .resizable(true)
-        .center();
+        .center()
+        .visible(true);
 
-        if let Ok(win) = builder.build() {
-            #[cfg(target_os = "macos")]
-            {
-                use tauri::ActivationPolicy;
-                let _ = app_clone.set_activation_policy(ActivationPolicy::Accessory);
+        match builder.build() {
+            Ok(win) => {
+                let _ = win.show();
+                #[cfg(target_os = "macos")]
+                if let Ok(ptr) = win.ns_window() {
+                    unsafe {
+                        lull_platform_macos::panel::activate_app_and_focus_window(ptr);
+                    }
+                }
+                let _ = win.set_focus();
             }
-            let _ = win.show();
-            let _ = win.set_focus();
+            Err(e) => {
+                tracing::error!(error = %e, "failed to create settings window");
+            }
         }
     });
 }

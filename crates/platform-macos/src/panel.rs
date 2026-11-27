@@ -126,7 +126,22 @@ fn attach_vibrancy(win: &NSWindow, material: NSVisualEffectMaterial, corner_radi
     }
 }
 
-/// Configures the Pre-Break HUD capsule as a non-activating floating panel that never
+/// Activates the accessory app and brings a regular window (such as Settings) to the front.
+///
+/// # Safety
+/// Must be called on the main thread with a valid `NSWindow*`.
+pub unsafe fn activate_app_and_focus_window(ns_window_ptr: *mut c_void) {
+    let mtm = MainThreadMarker::new_unchecked();
+    let app = NSApplication::sharedApplication(mtm);
+    #[allow(deprecated)]
+    app.activateIgnoringOtherApps(true);
+    if !ns_window_ptr.is_null() {
+        let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+        win.makeKeyAndOrderFront(None);
+    }
+}
+
+/// Configures the Pre-Break HUD capsule as a floating panel that never
 /// interrupts Chinese IME candidate windows or steals editor focus.
 ///
 /// # Safety
@@ -136,7 +151,9 @@ pub unsafe fn configure_pre_break_hud(ns_window_ptr: *mut c_void, display: &Disp
         return;
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
-    win.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel);
+    let mut mask = win.styleMask();
+    mask |= NSWindowStyleMask::FullSizeContentView;
+    win.setStyleMask(mask);
     win.setLevel(K_HUD_PANEL_LEVEL);
     win.setHidesOnDeactivate(false);
     win.setOpaque(false);
@@ -155,8 +172,9 @@ pub unsafe fn configure_pre_break_hud(ns_window_ptr: *mut c_void, display: &Disp
     let y = display.y + HUD_TOP_OFFSET_PX;
     let rect = cg_rect_to_appkit_rect(x, y, HUD_WIDTH, HUD_HEIGHT);
     win.setFrame_display(rect, true);
+    win.setIgnoresMouseEvents(false);
     win.setAlphaValue(1.0);
-    // Order front without activating app or stealing keyboard focus.
+    // Order front without activating app or stealing keyboard/IME focus.
     win.orderFrontRegardless();
 }
 
@@ -170,7 +188,9 @@ pub unsafe fn configure_break_overlay_prewarm(ns_window_ptr: *mut c_void, displa
         return;
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
-    win.setStyleMask(NSWindowStyleMask::Borderless | NSWindowStyleMask::FullSizeContentView);
+    let mut mask = win.styleMask();
+    mask |= NSWindowStyleMask::FullSizeContentView;
+    win.setStyleMask(mask);
     win.setLevel(K_CG_SCREEN_SAVER_WINDOW_LEVEL);
     win.setHidesOnDeactivate(false);
     win.setOpaque(false);
@@ -192,16 +212,23 @@ pub unsafe fn configure_break_overlay_prewarm(ns_window_ptr: *mut c_void, displa
     win.orderFrontRegardless();
 }
 
-/// Smoothly reveals a pre-warmed Break Overlay over 300ms (0ms cold-start flash).
+/// Smoothly reveals a Break Overlay over 300ms (or immediately if freshly spawned).
 /// Primary overlay activates key focus so stray keystrokes never leak into the underlying editor.
 ///
 /// # Safety
 /// Must be called on the main thread with a valid `NSWindow*`.
-pub unsafe fn reveal_break_overlay(ns_window_ptr: *mut c_void, take_focus: bool) {
+pub unsafe fn reveal_break_overlay(
+    ns_window_ptr: *mut c_void,
+    display: &DisplayInfo,
+    take_focus: bool,
+    animate: bool,
+) {
     if ns_window_ptr.is_null() {
         return;
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+    let rect = cg_rect_to_appkit_rect(display.x, display.y, display.width, display.height);
+    win.setFrame_display(rect, true);
     win.setIgnoresMouseEvents(false);
     win.orderFrontRegardless();
 
@@ -214,7 +241,11 @@ pub unsafe fn reveal_break_overlay(ns_window_ptr: *mut c_void, take_focus: bool)
         win.makeKeyAndOrderFront(None);
     }
 
-    animate_window_alpha(win, 1.0, 0.30);
+    if animate {
+        animate_window_alpha(win, 1.0, 0.30);
+    } else {
+        win.setAlphaValue(1.0);
+    }
 }
 
 /// Immediately hides an overlay window (<10ms) for sudden meeting preemption or fail-safe escape.
