@@ -2,20 +2,53 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Config, DisplayInfo, SettingsPayload, UiSnapshot, UnlockMode } from "./types";
 
-const form = document.getElementById("settings-form") as HTMLFormElement;
-const statusLine = document.getElementById("status-line") as HTMLParagraphElement;
+const statusLine = document.getElementById("status-line") as HTMLSpanElement;
 const configPathEl = document.getElementById("config-path") as HTMLSpanElement;
 const displaysListEl = document.getElementById("displays-list") as HTMLDivElement;
 const saveMsgEl = document.getElementById("save-msg") as HTMLSpanElement;
 const testBreakBtn = document.getElementById("test-break-btn") as HTMLButtonElement;
+const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab"));
+const segButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".seg-btn"));
 
 const num = (id: string) => document.getElementById(id) as HTMLInputElement;
 const chk = (id: string) => document.getElementById(id) as HTMLInputElement;
-const sel = (id: string) => document.getElementById(id) as HTMLSelectElement;
 const txt = (id: string) => document.getElementById(id) as HTMLTextAreaElement;
 
 let currentConfig: Config | null = null;
 let currentDisplays: DisplayInfo[] = [];
+let selectedUnlockMode: UnlockMode = "random_keys";
+let saveTimer: number | null = null;
+let badgeTimer: number | null = null;
+
+// Tab navigation
+for (const btn of tabButtons) {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.tab;
+    for (const other of tabButtons) {
+      const isTarget = other === btn;
+      other.classList.toggle("active", isTarget);
+      other.setAttribute("aria-selected", String(isTarget));
+    }
+    document.getElementById("panel-rhythm")?.classList.toggle("active", target === "rhythm");
+    document.getElementById("panel-shield")?.classList.toggle("active", target === "shield");
+  });
+}
+
+// Unlock mode segmented control
+function syncSegmented(mode: UnlockMode) {
+  selectedUnlockMode = mode;
+  for (const btn of segButtons) {
+    btn.classList.toggle("active", btn.dataset.unlock === mode);
+  }
+}
+
+for (const btn of segButtons) {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.unlock as UnlockMode;
+    syncSegmented(mode);
+    scheduleAutoSave(0);
+  });
+}
 
 function formatStatus(snap: UiSnapshot): string {
   switch (snap.phase) {
@@ -49,7 +82,7 @@ function populateForm(cfg: Config) {
   num("locked_calm_micro_sec").value = String(cfg.anti_habit.locked_calm_micro_sec);
   num("locked_calm_long_sec").value = String(cfg.anti_habit.locked_calm_long_sec);
   num("typing_burst_max_wait_sec").value = String(cfg.anti_habit.typing_burst_max_wait_sec);
-  sel("unlock_mode").value = cfg.anti_habit.unlock_mode;
+  syncSegmented(cfg.anti_habit.unlock_mode);
 
   chk("suppress_on_mic_or_camera").checked = cfg.suppression.suppress_on_mic_or_camera;
   chk("suppress_on_mirror_or_airplay").checked = cfg.suppression.suppress_on_mirror_or_airplay;
@@ -66,60 +99,65 @@ function renderDisplays() {
   const trustedSet = new Set(currentConfig.suppression.trusted_displays);
   const externals = currentDisplays.filter((d) => !d.fingerprint.is_builtin);
 
-  const items: Array<{ id: string; name: string; connected: boolean }> = [];
+  const items: Array<{ id: string; name: string }> = [];
   for (const d of externals) {
-    items.push({ id: d.fingerprint.id, name: d.fingerprint.name, connected: true });
+    items.push({ id: d.fingerprint.id, name: d.fingerprint.name });
   }
   for (const id of currentConfig.suppression.trusted_displays) {
     if (!items.some((i) => i.id === id)) {
-      items.push({ id, name: "已保存的工位显示器（未连接）", connected: false });
+      items.push({ id, name: "已保存的工位显示器（未连接）" });
     }
   }
 
   displaysListEl.innerHTML = "";
   if (items.length === 0) {
-    displaysListEl.innerHTML = `<p class="empty-hint">未检测到外接显示器。接入常用工位显示器后可一键设为信任。</p>`;
+    displaysListEl.innerHTML = `<div class="empty-row">当前未连接外接显示器。接入常用工位显示器后可在此一键设为信任。</div>`;
     return;
   }
 
   for (const item of items) {
     const isTrusted = trustedSet.has(item.id);
     const row = document.createElement("div");
-    row.className = "display-row";
+    row.className = "row";
 
-    const meta = document.createElement("div");
-    meta.className = "display-meta";
-    meta.innerHTML = `<span class="display-name">${item.name}</span><span class="display-id">${item.id}</span>`;
+    const copy = document.createElement("div");
+    copy.className = "row-copy";
+    copy.innerHTML = `<div class="row-title">${item.name}</div><div class="display-id">${item.id}</div>`;
 
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = isTrusted ? "pill-btn trusted" : "pill-btn";
-    btn.textContent = isTrusted ? "取消信任" : "信任为工位屏";
+    btn.className = isTrusted ? "trust-btn trusted" : "trust-btn";
+    btn.textContent = isTrusted ? "移除信任" : "设为工位屏";
     btn.addEventListener("click", async () => {
       const cmd = isTrusted ? "untrust_display" : "trust_display";
       const updated = await invoke<Config>(cmd, { fingerprint: item.id });
       populateForm(updated);
-      flashSaved(isTrusted ? "已移除信任" : "已加入工位屏白名单");
+      flashBadge(isTrusted ? "已移除信任" : "已加入白名单");
     });
 
-    row.append(meta, btn);
+    row.append(copy, btn);
     displaysListEl.append(row);
   }
 }
 
-function flashSaved(msg: string) {
+function flashBadge(msg: string) {
   saveMsgEl.textContent = msg;
-  window.setTimeout(() => {
-    if (saveMsgEl.textContent === msg) {
-      saveMsgEl.textContent = "";
-    }
-  }, 2400);
+  saveMsgEl.classList.add("show");
+  if (badgeTimer !== null) {
+    window.clearTimeout(badgeTimer);
+  }
+  badgeTimer = window.setTimeout(() => {
+    saveMsgEl.classList.remove("show");
+  }, 2000);
 }
 
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  if (!currentConfig) return;
+function readNum(id: string, fallback: number): number {
+  const v = Number(num(id).value);
+  return Number.isFinite(v) ? v : fallback;
+}
 
+async function persistNow() {
+  if (!currentConfig) return;
   const apps = txt("presentation_apps")
     .value.split("\n")
     .map((s) => s.trim())
@@ -127,26 +165,26 @@ form.addEventListener("submit", async (e) => {
 
   const next: Config = {
     schedule: {
-      micro_interval_sec: Math.max(1, Number(num("micro_interval_min").value)) * 60,
-      micro_duration_sec: Number(num("micro_duration_sec").value),
-      long_every_n_micros: Number(num("long_every_n_micros").value),
-      long_duration_sec: Math.max(1, Number(num("long_duration_min").value)) * 60,
-      natural_idle_reset_sec: Number(num("natural_idle_reset_sec").value),
+      micro_interval_sec: Math.max(1, readNum("micro_interval_min", 20)) * 60,
+      micro_duration_sec: readNum("micro_duration_sec", 20),
+      long_every_n_micros: readNum("long_every_n_micros", 4),
+      long_duration_sec: Math.max(1, readNum("long_duration_min", 3)) * 60,
+      natural_idle_reset_sec: readNum("natural_idle_reset_sec", 30),
     },
     anti_habit: {
-      pre_cue_sec: Number(num("pre_cue_sec").value),
-      max_defer_count: Number(num("max_defer_count").value),
-      typing_burst_max_wait_sec: Number(num("typing_burst_max_wait_sec").value),
-      locked_calm_micro_sec: Number(num("locked_calm_micro_sec").value),
-      locked_calm_long_sec: Number(num("locked_calm_long_sec").value),
-      unlock_mode: sel("unlock_mode").value as UnlockMode,
+      pre_cue_sec: readNum("pre_cue_sec", 15),
+      max_defer_count: readNum("max_defer_count", 1),
+      typing_burst_max_wait_sec: readNum("typing_burst_max_wait_sec", 30),
+      locked_calm_micro_sec: readNum("locked_calm_micro_sec", 5),
+      locked_calm_long_sec: readNum("locked_calm_long_sec", 8),
+      unlock_mode: selectedUnlockMode,
     },
     suppression: {
       suppress_on_mic_or_camera: chk("suppress_on_mic_or_camera").checked,
-      mic_debounce_sec: Number(num("mic_debounce_sec").value),
+      mic_debounce_sec: readNum("mic_debounce_sec", 4),
       suppress_on_mirror_or_airplay: chk("suppress_on_mirror_or_airplay").checked,
       suppress_on_unfamiliar_display: chk("suppress_on_unfamiliar_display").checked,
-      post_meeting_grace_sec: Number(num("post_meeting_grace_sec").value),
+      post_meeting_grace_sec: readNum("post_meeting_grace_sec", 150),
       trusted_displays: currentConfig.suppression.trusted_displays,
       presentation_apps: apps,
     },
@@ -154,12 +192,38 @@ form.addEventListener("submit", async (e) => {
 
   try {
     const saved = await invoke<Config>("save_config", { config: next });
-    populateForm(saved);
-    flashSaved("已保存并热生效");
+    currentConfig = saved;
+    flashBadge("已同步至 config.toml");
   } catch (err) {
-    flashSaved(`保存失败: ${String(err)}`);
+    flashBadge(`保存失败: ${String(err)}`);
   }
-});
+}
+
+function scheduleAutoSave(delayMs = 360) {
+  if (saveTimer !== null) {
+    window.clearTimeout(saveTimer);
+  }
+  if (delayMs === 0) {
+    void persistNow();
+    return;
+  }
+  saveTimer = window.setTimeout(() => {
+    void persistNow();
+  }, delayMs);
+}
+
+// Wire clean auto-save across all inputs
+for (const el of Array.from(document.querySelectorAll<HTMLInputElement>("input[type='number']"))) {
+  el.addEventListener("change", () => scheduleAutoSave(0));
+  el.addEventListener("input", () => scheduleAutoSave(480));
+}
+
+for (const el of Array.from(document.querySelectorAll<HTMLInputElement>("input[type='checkbox']"))) {
+  el.addEventListener("change", () => scheduleAutoSave(0));
+}
+
+txt("presentation_apps").addEventListener("input", () => scheduleAutoSave(520));
+txt("presentation_apps").addEventListener("blur", () => scheduleAutoSave(0));
 
 testBreakBtn.addEventListener("click", () => {
   void invoke("trigger_break_now", { kind: "micro" });

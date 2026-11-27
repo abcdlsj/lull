@@ -354,17 +354,25 @@ pub fn open_settings_window(app: &AppHandle) {
             let _ = win.set_focus();
             return;
         }
-        let builder = WebviewWindowBuilder::new(
+        #[allow(unused_mut)]
+        let mut builder = WebviewWindowBuilder::new(
             &app_clone,
             SETTINGS_LABEL,
             WebviewUrl::App("settings.html".into()),
         )
-        .title("Lull 偏好设置")
-        .inner_size(560.0, 620.0)
-        .min_inner_size(500.0, 520.0)
+        .title("Lull")
+        .inner_size(580.0, 596.0)
+        .min_inner_size(520.0, 520.0)
         .resizable(true)
         .center()
         .visible(true);
+
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true);
+        }
 
         match builder.build() {
             Ok(win) => {

@@ -1,11 +1,12 @@
 :root {
-  --bg: rgba(26, 27, 30, 0.78);
-  --border: rgba(255, 255, 255, 0.11);
-  --text: rgba(242, 240, 234, 0.92);
-  --muted: rgba(226, 223, 215, 0.62);
-  --sage: #98ceba;
-  --pill-bg: rgba(255, 255, 255, 0.08);
-  --pill-hover: rgba(255, 255, 255, 0.15);
+  --bg: rgba(20, 21, 24, 0.84);
+  --border: rgba(255, 255, 255, 0.1);
+  --rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --text: rgba(242, 239, 233, 0.92);
+  --muted: rgba(232, 228, 220, 0.62);
+  --silver: #ece8e0;
+  --pill-bg: rgba(255, 255, 255, 0.07);
+  --pill-hover: rgba(255, 255, 255, 0.14);
 }
 
 * {
@@ -32,25 +33,24 @@ body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 11px 0 13px;
+  padding: 0 9px 0 12px;
   border-radius: 17px;
   background: var(--bg);
   border: 0.5px solid var(--border);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  box-shadow: var(--rim);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
   color: var(--text);
   font-size: 12px;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.02em;
 }
 
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--sage);
+.glyph {
+  width: 13px;
+  height: 13px;
+  color: var(--silver);
   flex-shrink: 0;
-  box-shadow: 0 0 8px rgba(152, 206, 186, 0.5);
-  animation: pulse 2.6s ease-in-out infinite;
+  animation: breathe 3.6s ease-in-out infinite;
 }
 
 .label {
@@ -68,39 +68,38 @@ body {
   gap: 4px;
   height: 22px;
   padding: 0 8px;
-  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  border: 0.5px solid rgba(255, 255, 255, 0.11);
   border-radius: 11px;
   background: var(--pill-bg);
   color: var(--muted);
   font-family: inherit;
   font-size: 11px;
   cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .defer-btn:hover {
   background: var(--pill-hover);
+  border-color: rgba(255, 255, 255, 0.2);
   color: var(--text);
 }
 
 .defer-btn kbd {
   font-family: inherit;
   font-size: 10.5px;
-  opacity: 0.85;
+  opacity: 0.82;
 }
 
 .defer-btn.hidden {
   display: none;
 }
 
-@keyframes pulse {
+@keyframes breathe {
   0%,
   100% {
-    opacity: 0.55;
-    transform: scale(0.92);
+    opacity: 0.58;
   }
   50% {
-    opacity: 1;
-    transform: scale(1.06);
+    opacity: 0.96;
   }
 }

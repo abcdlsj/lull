@@ -2,38 +2,90 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UiSnapshot } from "./types";
 
-const MICRO_PROMPTS = [
-  "看向 6 米以外的物体，缓慢眨眼两次",
-  "视线移向远处柔和的轮廓，放松眼周肌肉",
-  "望向窗外或房间尽头，轻轻深呼吸一次",
+const MICRO_CUES: Array<{ prompt: string; whisper: string }> = [
+  {
+    prompt: "视线移向六米外的远处，缓慢眨眼两次",
+    whisper: "此刻无需思考 · 跟随光环缓慢呼吸",
+  },
+  {
+    prompt: "望向窗外或房间尽头，让双眼自然失焦",
+    whisper: "放松睫状肌 · 视线越远越好",
+  },
+  {
+    prompt: "放松眉心与双肩，轻轻深呼吸一次",
+    whisper: "二十秒的停顿 · 换来更长久的清晰",
+  },
+  {
+    prompt: "轻轻合眼片刻，让视觉归于安静",
+    whisper: "吸气四秒 · 呼气四秒",
+  },
 ];
-const LONG_PROMPT = "起身离开屏幕，活动肩颈并远眺片刻";
+
+const LONG_CUES: Array<{ prompt: string; whisper: string }> = [
+  {
+    prompt: "离开屏幕起身走动，眺望远处并舒展肩颈",
+    whisper: "长休时间 · 暂时远离近距离光源",
+  },
+  {
+    prompt: "倒一杯温水，让双眼与思绪彻底松弛片刻",
+    whisper: "起身活动 · 下一轮专注会更轻盈",
+  },
+];
 
 const params = new URLSearchParams(window.location.search);
 const isSecondary = params.get("role") === "secondary";
 
 const veilEl = document.getElementById("veil") as HTMLElement;
 const promptEl = document.getElementById("prompt") as HTMLParagraphElement;
-const fillEl = document.getElementById("progress-fill") as HTMLDivElement;
+const whisperEl = document.getElementById("whisper") as HTMLParagraphElement;
+const ringProgressEl = document.getElementById("ring-progress") as unknown as SVGCircleElement;
 const countdownEl = document.getElementById("countdown") as HTMLDivElement;
 const frictionEl = document.getElementById("friction-zone") as HTMLElement;
+const clockEl = document.getElementById("meta-clock") as HTMLSpanElement;
+const kindEl = document.getElementById("meta-kind") as HTMLSpanElement;
+const dotsEl = document.getElementById("rhythm-dots") as HTMLSpanElement;
 
 if (isSecondary) {
   veilEl.classList.add("secondary");
 }
 
+const APERTURE_CIRCUMFERENCE = 2 * Math.PI * 46;
+ringProgressEl.style.strokeDasharray = APERTURE_CIRCUMFERENCE.toFixed(2);
+ringProgressEl.style.strokeDashoffset = APERTURE_CIRCUMFERENCE.toFixed(2);
+
 let latestSnap: UiSnapshot | null = null;
 let lastSeqKey = "";
-let promptIndex = Math.floor(Math.random() * MICRO_PROMPTS.length);
+let cueIndex = Math.floor(Math.random() * MICRO_CUES.length);
 let holdStartMs: number | null = null;
 let holdRaf: number | null = null;
 const failsafeTimestamps: number[] = [];
+
+function updateClock() {
+  const now = new Date();
+  const hh = now.getHours().toString().padStart(2, "0");
+  const mm = now.getMinutes().toString().padStart(2, "0");
+  clockEl.textContent = `${hh}:${mm}`;
+}
+
+updateClock();
+window.setInterval(updateClock, 15_000);
 
 function formatTime(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${rem.toString().padStart(2, "0")}`;
+}
+
+function renderRhythmDots(completed: number, total: number) {
+  const count = Math.max(1, Math.min(8, total));
+  const activeCount = Math.min(count, completed + 1);
+  let html = "";
+  for (let i = 0; i < count; i++) {
+    const cls = i < activeCount ? "rhythm-dot filled" : "rhythm-dot";
+    html += `<span class="${cls}"></span>`;
+  }
+  dotsEl.innerHTML = html;
 }
 
 function renderRandomKeys(sequence: string[], matched: number) {
@@ -57,25 +109,25 @@ function renderRandomKeys(sequence: string[], matched: number) {
     })
     .join("");
 
-  frictionEl.innerHTML = `<span>确需中断：依次键入</span><span class="key-seq">${charsHtml}</span>`;
+  frictionEl.innerHTML = `<span>确需中断 · 依次键入</span><span class="key-seq">${charsHtml}</span>`;
 }
 
-const RING_CIRCUMFERENCE = 2 * Math.PI * 9;
+const HOLD_RING_CIRCUMFERENCE = 2 * Math.PI * 9;
 
 function renderHoldEsc(requiredMs: number, progress: number) {
   frictionEl.classList.add("visible");
   frictionEl.classList.toggle("active", progress > 0);
-  const dashOffset = RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, progress)));
+  const dashOffset = HOLD_RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, progress)));
   const secLabel = (requiredMs / 1000).toFixed(1).replace(/\.0$/, "");
   frictionEl.innerHTML = `
     <span class="hold-wrap">
       <svg class="ring-svg" viewBox="0 0 22 22" aria-hidden="true">
         <circle class="ring-bg" cx="11" cy="11" r="9"></circle>
         <circle class="ring-fg" cx="11" cy="11" r="9"
-          stroke-dasharray="${RING_CIRCUMFERENCE.toFixed(2)}"
+          stroke-dasharray="${HOLD_RING_CIRCUMFERENCE.toFixed(2)}"
           stroke-dashoffset="${dashOffset.toFixed(2)}"></circle>
       </svg>
-      <span>确需中断：持续按住 Esc（${secLabel}s）</span>
+      <span>确需中断 · 长按 Esc（${secLabel}s）</span>
     </span>
   `;
 }
@@ -85,23 +137,31 @@ function render(snap: UiSnapshot) {
   latestSnap = snap;
 
   if (prevPhase !== "break_locked" && snap.phase === "break_locked") {
-    promptIndex = (promptIndex + 1) % MICRO_PROMPTS.length;
+    cueIndex += 1;
     lastSeqKey = "";
   }
 
-  promptEl.textContent =
-    snap.break_kind === "long" ? LONG_PROMPT : MICRO_PROMPTS[promptIndex];
+  const cue =
+    snap.break_kind === "long"
+      ? LONG_CUES[cueIndex % LONG_CUES.length]
+      : MICRO_CUES[cueIndex % MICRO_CUES.length];
+
+  promptEl.textContent = cue.prompt;
+  whisperEl.textContent = cue.whisper;
+  kindEl.textContent = snap.break_kind === "long" ? "长休" : "微休";
+  renderRhythmDots(snap.completed_micros_since_long, snap.long_every_n_micros);
 
   const total = Math.max(1, snap.break_total_sec);
-  const pct = Math.min(100, Math.max(0, (snap.break_elapsed_sec / total) * 100));
-  fillEl.style.width = `${pct.toFixed(1)}%`;
+  const ratio = Math.min(1, Math.max(0, snap.break_elapsed_sec / total));
+  const offset = APERTURE_CIRCUMFERENCE * (1 - ratio);
+  ringProgressEl.style.strokeDashoffset = offset.toFixed(2);
   countdownEl.textContent = formatTime(snap.break_remaining_sec);
 
   if (isSecondary) {
     return;
   }
 
-  // BreakLocked: absolute vacuum — completely blank bottom area.
+  // BreakLocked: absolute calm vacuum — completely blank bottom area.
   if (snap.phase !== "break_skippable" || !snap.unlock_challenge) {
     cancelHoldEsc();
     frictionEl.classList.remove("visible", "active", "shake");
