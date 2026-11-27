@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lull</title>
+    <link rel="stylesheet" href="./overlay.css" />
+  </head>
+  <body>
+    <main class="veil" id="veil">
+      <section class="center" id="primary-center">
+        <div class="horizon-mark" aria-hidden="true">
+          <span class="orb"></span>
+        </div>
+        <p class="prompt" id="prompt">看向 6 米以外的物体，缓慢眨眼两次</p>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <div class="countdown" id="countdown">0:20</div>
+      </section>
+
+      <footer class="friction-zone" id="friction-zone" aria-live="polite"></footer>
+    </main>
+    <script type="module" src="./overlay.ts"></script>
+  </body>
+</html>

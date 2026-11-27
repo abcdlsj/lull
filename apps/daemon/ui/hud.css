@@ -1,0 +1,106 @@
+:root {
+  --bg: rgba(26, 27, 30, 0.78);
+  --border: rgba(255, 255, 255, 0.11);
+  --text: rgba(242, 240, 234, 0.92);
+  --muted: rgba(226, 223, 215, 0.62);
+  --sage: #98ceba;
+  --pill-bg: rgba(255, 255, 255, 0.08);
+  --pill-hover: rgba(255, 255, 255, 0.15);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: "Avenir Next", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.capsule {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 11px 0 13px;
+  border-radius: 17px;
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sage);
+  flex-shrink: 0;
+  box-shadow: 0 0 8px rgba(152, 206, 186, 0.5);
+  animation: pulse 2.6s ease-in-out infinite;
+}
+
+.label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+}
+
+.defer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0.5px solid rgba(255, 255, 255, 0.1);
+  border-radius: 11px;
+  background: var(--pill-bg);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.defer-btn:hover {
+  background: var(--pill-hover);
+  color: var(--text);
+}
+
+.defer-btn kbd {
+  font-family: inherit;
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
+.defer-btn.hidden {
+  display: none;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}

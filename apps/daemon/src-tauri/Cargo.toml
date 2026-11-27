@@ -1,0 +1,30 @@
+[package]
+name = "lull-daemon"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "lull_daemon_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow.workspace = true
+lull-core.workspace = true
+lull-platform-api.workspace = true
+notify.workspace = true
+parking_lot.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+lull-platform-macos.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+lull-platform-windows.workspace = true

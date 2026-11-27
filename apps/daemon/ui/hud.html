@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lull HUD</title>
+    <link rel="stylesheet" href="./hud.css" />
+  </head>
+  <body>
+    <main class="capsule" id="capsule">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="label" id="hud-label">即将远眺 · 15s</span>
+      <button class="defer-btn" id="defer-btn" type="button" title="顺延 2 分钟 (⌘.)">
+        <kbd>⌘.</kbd><span>+2m</span>
+      </button>
+    </main>
+    <script type="module" src="./hud.ts"></script>
+  </body>
+</html>

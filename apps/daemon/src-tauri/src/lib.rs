@@ -1,0 +1,395 @@
+mod tray;
+mod windows;
+
+use lull_core::{BreakKind, Command, Config, FsmEngine, Phase, RuntimeState, UiSnapshot};
+use lull_platform_api::{DisplayInfo, DisplayProbe, IdleProbe, PlatformBackend, PlatformEvent};
+use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use parking_lot::Mutex;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::mpsc;
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Manager, RunEvent};
+
+#[cfg(target_os = "macos")]
+type PlatformImpl = lull_platform_macos::MacOsPlatform;
+
+#[cfg(not(target_os = "macos"))]
+type PlatformImpl = lull_platform_windows::WindowsPlatformStub;
+
+pub struct DaemonState {
+    pub started_at: Instant,
+    pub fsm: Mutex<FsmEngine>,
+    pub platform: Arc<PlatformImpl>,
+    pub config_path: PathBuf,
+    pub runtime_state_path: PathBuf,
+    pub overlay_gen: AtomicU64,
+    pub overlay_labels: Mutex<Vec<String>>,
+    pub tray_suppressed: AtomicBool,
+    pub last_tray_signature: Mutex<String>,
+    _config_watcher: Mutex<Option<RecommendedWatcher>>,
+}
+
+impl DaemonState {
+    pub fn now_ms(&self) -> u64 {
+        self.started_at.elapsed().as_millis() as u64
+    }
+
+    pub fn snapshot(&self) -> UiSnapshot {
+        self.fsm.lock().snapshot(self.now_ms())
+    }
+
+    pub fn trust_display_fingerprint(&self, fingerprint: String) -> anyhow::Result<Config> {
+        let mut cfg = self.fsm.lock().config().clone();
+        cfg.trust_display(fingerprint);
+        cfg.save_to(&self.config_path)?;
+        self.fsm.lock().update_config(cfg.clone());
+        Ok(cfg)
+    }
+
+    pub fn untrust_display_fingerprint(&self, fingerprint: &str) -> anyhow::Result<Config> {
+        let mut cfg = self.fsm.lock().config().clone();
+        cfg.suppression
+            .trusted_displays
+            .retain(|id| id != fingerprint);
+        cfg.save_to(&self.config_path)?;
+        self.fsm.lock().update_config(cfg.clone());
+        Ok(cfg)
+    }
+
+    pub fn execute_commands(&self, app: &AppHandle, cmds: Vec<Command>) {
+        let snap = self.snapshot();
+
+        // Toggle high-frequency cadence & Cmd+. defer hotkey strictly during PreBreakCue.
+        let in_pre_cue = snap.phase == Phase::PreBreakCue;
+        self.platform.set_high_freq_cadence(in_pre_cue);
+        #[cfg(target_os = "macos")]
+        self.platform.set_pre_cue_hotkey_active(in_pre_cue);
+
+        for cmd in cmds {
+            match cmd {
+                Command::PreWarmOverlays { .. } => {
+                    windows::prewarm_overlays(app);
+                }
+                Command::ShowPreBreakHud { .. } => {
+                    windows::show_pre_break_hud(app, &snap);
+                }
+                Command::HidePreBreakHud => {
+                    windows::hide_pre_break_hud(app);
+                }
+                Command::EnterBreakOverlay { watchdog_sec, .. } => {
+                    windows::reveal_overlays_with_watchdog(app, &snap, watchdog_sec);
+                }
+                Command::UnlockBreakOverlay { .. } => {
+                    windows::broadcast_snapshot(app, &snap);
+                }
+                Command::DismissOverlaysImmediately { .. } => {
+                    windows::dismiss_overlays_immediately(app);
+                }
+                Command::ScheduleOverlayTeardown { delay_sec } => {
+                    windows::fade_and_schedule_teardown(app, delay_sec);
+                }
+                Command::PersistRuntimeState(runtime) => {
+                    let _ = runtime.save_to(&self.runtime_state_path);
+                }
+            }
+        }
+
+        // Keep any visible overlay/HUD/settings window synced with the latest 1 Hz tick.
+        if matches!(
+            snap.phase,
+            Phase::PreBreakCue | Phase::BreakLocked | Phase::BreakSkippable
+        ) || app.get_webview_window(windows::SETTINGS_LABEL).is_some()
+        {
+            windows::broadcast_snapshot(app, &snap);
+        }
+
+        tray::sync_tray(app, &snap);
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct SettingsPayload {
+    config: Config,
+    config_path: String,
+    displays: Vec<DisplayInfo>,
+    snapshot: UiSnapshot,
+}
+
+#[tauri::command]
+fn get_snapshot(state: tauri::State<'_, DaemonState>) -> UiSnapshot {
+    state.snapshot()
+}
+
+#[tauri::command]
+fn defer_pre_break(app: AppHandle, state: tauri::State<'_, DaemonState>) -> UiSnapshot {
+    let cmds = state.fsm.lock().defer_pre_break();
+    state.execute_commands(&app, cmds);
+    state.snapshot()
+}
+
+#[tauri::command]
+fn submit_unlock_key(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+    ch: String,
+) -> UiSnapshot {
+    let mut cmds = Vec::new();
+    if let Some(c) = ch.chars().next() {
+        cmds = state.fsm.lock().submit_unlock_key(c);
+    }
+    state.execute_commands(&app, cmds);
+    let snap = state.snapshot();
+    windows::broadcast_snapshot(&app, &snap);
+    snap
+}
+
+#[tauri::command]
+fn complete_hold_esc(app: AppHandle, state: tauri::State<'_, DaemonState>) -> UiSnapshot {
+    let cmds = state.fsm.lock().complete_hold_esc();
+    state.execute_commands(&app, cmds);
+    state.snapshot()
+}
+
+#[tauri::command]
+fn trigger_emergency_failsafe(app: AppHandle, state: tauri::State<'_, DaemonState>) -> UiSnapshot {
+    let cmds = state.fsm.lock().emergency_failsafe();
+    state.execute_commands(&app, cmds);
+    state.snapshot()
+}
+
+#[tauri::command]
+fn trigger_break_now(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+    kind: BreakKind,
+) -> UiSnapshot {
+    let now = state.now_ms();
+    let cmds = state.fsm.lock().trigger_break_now(now, kind);
+    state.execute_commands(&app, cmds);
+    state.snapshot()
+}
+
+#[tauri::command]
+fn get_settings_payload(state: tauri::State<'_, DaemonState>) -> SettingsPayload {
+    let config = state.fsm.lock().config().clone();
+    SettingsPayload {
+        config,
+        config_path: state.config_path.display().to_string(),
+        displays: state.platform.list_displays(),
+        snapshot: state.snapshot(),
+    }
+}
+
+#[tauri::command]
+fn save_config(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+    config: Config,
+) -> Result<Config, String> {
+    let clean = config.sanitized();
+    clean
+        .save_to(&state.config_path)
+        .map_err(|e| e.to_string())?;
+    state.fsm.lock().update_config(clean.clone());
+    let snap = state.snapshot();
+    tray::sync_tray(&app, &snap);
+    windows::broadcast_snapshot(&app, &snap);
+    Ok(clean)
+}
+
+#[tauri::command]
+fn trust_display(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+    fingerprint: String,
+) -> Result<Config, String> {
+    let cfg = state
+        .trust_display_fingerprint(fingerprint)
+        .map_err(|e| e.to_string())?;
+    let snap = state.snapshot();
+    tray::sync_tray(&app, &snap);
+    Ok(cfg)
+}
+
+#[tauri::command]
+fn untrust_display(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+    fingerprint: String,
+) -> Result<Config, String> {
+    let cfg = state
+        .untrust_display_fingerprint(&fingerprint)
+        .map_err(|e| e.to_string())?;
+    let snap = state.snapshot();
+    tray::sync_tray(&app, &snap);
+    Ok(cfg)
+}
+
+fn start_config_watcher(app: AppHandle, config_path: PathBuf) -> Option<RecommendedWatcher> {
+    let watch_dir = config_path.parent()?.to_path_buf();
+    let target_name = config_path.file_name()?.to_os_string();
+    let path_clone = config_path.clone();
+
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        let Ok(ev) = res else {
+            return;
+        };
+        if !matches!(ev.kind, EventKind::Modify(_) | EventKind::Create(_)) {
+            return;
+        }
+        let touched = ev
+            .paths
+            .iter()
+            .any(|p| p.file_name().map(|n| n == target_name).unwrap_or(false));
+        if !touched {
+            return;
+        }
+        if let Ok(new_cfg) = Config::load_or_create(&path_clone) {
+            let state = app.state::<DaemonState>();
+            state.fsm.lock().update_config(new_cfg);
+            let snap = state.snapshot();
+            tray::sync_tray(&app, &snap);
+            windows::broadcast_snapshot(&app, &snap);
+        }
+    })
+    .ok()?;
+
+    let _ = watcher.watch(&watch_dir, RecursiveMode::NonRecursive);
+    Some(watcher)
+}
+
+fn start_scheduler_loop(app: AppHandle, event_rx: mpsc::Receiver<PlatformEvent>) {
+    thread::Builder::new()
+        .name("lull-scheduler".into())
+        .spawn(move || {
+            let mut tick_count: u64 = 0;
+            loop {
+                let state = app.state::<DaemonState>();
+                let phase = state.fsm.lock().phase();
+                let wait_dur = match phase {
+                    Phase::PreBreakCue | Phase::BreakLocked | Phase::BreakSkippable => {
+                        Duration::from_millis(500)
+                    }
+                    _ => Duration::from_secs(1),
+                };
+
+                let event = event_rx.recv_timeout(wait_dur).ok();
+                let mut immediate_scan = false;
+
+                if let Some(ev) = event {
+                    match ev {
+                        PlatformEvent::EmergencyFailSafeChord => {
+                            let cmds = state.fsm.lock().emergency_failsafe();
+                            state.execute_commands(&app, cmds);
+                            continue;
+                        }
+                        PlatformEvent::PreBreakDeferHotkey => {
+                            let cmds = state.fsm.lock().defer_pre_break();
+                            state.execute_commands(&app, cmds);
+                            continue;
+                        }
+                        PlatformEvent::DisplayTopologyChanged => {
+                            immediate_scan = true;
+                            if matches!(phase, Phase::BreakLocked | Phase::BreakSkippable) {
+                                let displays = state.platform.list_displays();
+                                windows::refresh_overlay_bounds(&app, &displays);
+                            }
+                        }
+                        PlatformEvent::MediaActivityChanged { .. }
+                        | PlatformEvent::ScreenLockChanged(_) => {
+                            immediate_scan = true;
+                        }
+                    }
+                }
+
+                tick_count = tick_count.wrapping_add(1);
+                // Window heuristics scan every ~3s (DESIGN.md Section 4.1.3), or immediately on OS event.
+                let scan_windows = immediate_scan || tick_count % 3 == 0;
+                let signals = state.platform.collect_signals(scan_windows);
+                let now = state.now_ms();
+                let cmds = state.fsm.lock().tick(now, &signals);
+                state.execute_commands(&app, cmds);
+            }
+        })
+        .ok();
+}
+
+pub fn run() {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env()
+                .unwrap_or_else(|_| "lull_daemon=info".into()),
+        )
+        .init();
+
+    let config_path = Config::default_path();
+    let runtime_state_path = RuntimeState::default_path();
+    let config = Config::load_or_create(&config_path).unwrap_or_default();
+    let runtime_state = RuntimeState::load_or_default(&runtime_state_path);
+
+    let (event_tx, event_rx) = mpsc::channel::<PlatformEvent>();
+
+    #[cfg(target_os = "macos")]
+    let platform = lull_platform_macos::MacOsPlatform::new(event_tx);
+    #[cfg(not(target_os = "macos"))]
+    let platform = {
+        let _ = event_tx;
+        Arc::new(lull_platform_windows::WindowsPlatformStub)
+    };
+
+    let daemon_state = DaemonState {
+        started_at: Instant::now(),
+        fsm: Mutex::new(FsmEngine::new(config, runtime_state)),
+        platform,
+        config_path: config_path.clone(),
+        runtime_state_path,
+        overlay_gen: AtomicU64::new(0),
+        overlay_labels: Mutex::new(Vec::new()),
+        tray_suppressed: AtomicBool::new(false),
+        last_tray_signature: Mutex::new(String::new()),
+        _config_watcher: Mutex::new(None),
+    };
+
+    let app = tauri::Builder::default()
+        .manage(daemon_state)
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            defer_pre_break,
+            submit_unlock_key,
+            complete_hold_esc,
+            trigger_emergency_failsafe,
+            trigger_break_now,
+            get_settings_payload,
+            save_config,
+            trust_display,
+            untrust_display,
+        ])
+        .setup(move |app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            let handle = app.handle().clone();
+            tray::init_tray(&handle)?;
+
+            let watcher = start_config_watcher(handle.clone(), config_path.clone());
+            *handle.state::<DaemonState>()._config_watcher.lock() = watcher;
+
+            start_scheduler_loop(handle, event_rx);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building Lull daemon");
+
+    // Keep the daemon resident with 0 WebViews whenever dynamic windows close.
+    app.run(|_app_handle, event| {
+        if let RunEvent::ExitRequested { api, code, .. } = event {
+            if code.is_none() {
+                api.prevent_exit();
+            }
+        }
+    });
+}

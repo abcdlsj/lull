@@ -1,0 +1,73 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-macos:
+    name: Build & Release macOS (arm64)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and build UI
+        run: pnpm build
+
+      - name: Run unit tests before release
+        run: cargo test --workspace
+
+      - name: Build Lull.app and DMG
+        env:
+          # Sign ad-hoc in CI so Tauri does not attempt to import an empty p12.
+          APPLE_SIGNING_IDENTITY: "-"
+        run: pnpm tauri build --config apps/daemon/src-tauri/tauri.conf.json --bundles app,dmg
+
+      - name: Package release artifacts & checksums
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          mkdir -p release-assets
+          ditto -c -k --sequesterRsrc --keepParent \
+            target/release/bundle/macos/Lull.app \
+            "release-assets/Lull-${TAG}-aarch64.app.zip"
+          for dmg in target/release/bundle/dmg/*.dmg; do
+            if [ -f "$dmg" ]; then
+              cp "$dmg" "release-assets/Lull-${TAG}-aarch64.dmg"
+            fi
+          done
+          (cd release-assets && shasum -a 256 * > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          name: Lull ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: release-assets/*

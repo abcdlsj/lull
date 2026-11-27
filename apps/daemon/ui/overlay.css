@@ -1,0 +1,227 @@
+:root {
+  /* Warm low-contrast charcoal veil (DESIGN.md Section 5.2.3) */
+  --veil-bg: rgba(26, 27, 30, 0.82);
+  --text-primary: rgba(235, 232, 224, 0.9);
+  --text-muted: rgba(224, 221, 213, 0.54);
+  --track: rgba(255, 255, 255, 0.1);
+  --sage: #98ceba;
+  --sage-glow: rgba(152, 206, 186, 0.34);
+  --warn: #d98c84;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Avenir Next", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.veil {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--veil-bg);
+  backdrop-filter: blur(36px);
+  -webkit-backdrop-filter: blur(36px);
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  padding: 32px;
+  text-align: center;
+}
+
+.horizon-mark {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.orb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sage);
+  box-shadow: 0 0 22px 4px var(--sage-glow);
+  animation: breathe 4.8s ease-in-out infinite;
+}
+
+.prompt {
+  font-size: 23px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  line-height: 1.5;
+  color: var(--text-primary);
+  max-width: 560px;
+}
+
+.progress-track {
+  width: 240px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: var(--sage);
+  transition: width 480ms linear;
+}
+
+.countdown {
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Secondary display: pure frosted veil + quiet hairline */
+.veil.secondary .horizon-mark,
+.veil.secondary .prompt,
+.veil.secondary .countdown,
+.veil.secondary .friction-zone {
+  display: none;
+}
+
+.veil.secondary .progress-track {
+  width: 180px;
+  opacity: 0.55;
+}
+
+/* Bottom low-salience friction zone (DESIGN.md Section 5.2.3) */
+.friction-zone {
+  position: absolute;
+  bottom: 44px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+
+.friction-zone.visible {
+  opacity: 0.35;
+}
+
+.friction-zone.visible.active {
+  opacity: 0.68;
+}
+
+.friction-zone.shake {
+  animation: shake 260ms ease;
+  color: var(--warn);
+}
+
+.key-seq {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-char {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 0.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.key-char.matched {
+  border-color: var(--sage);
+  background: rgba(152, 206, 186, 0.22);
+  color: #e9f7f2;
+}
+
+.key-sep {
+  opacity: 0.45;
+  font-size: 11px;
+}
+
+.hold-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ring-svg {
+  width: 22px;
+  height: 22px;
+  transform: rotate(-90deg);
+}
+
+.ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 2.2;
+}
+
+.ring-fg {
+  fill: none;
+  stroke: var(--sage);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  25% {
+    transform: translateX(calc(-50% - 5px));
+  }
+  75% {
+    transform: translateX(calc(-50% + 5px));
+  }
+}

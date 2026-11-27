@@ -1,0 +1,31 @@
+# Lull Configuration (~/.config/lull/config.toml)
+# Changes are hot-reloaded automatically on save.
+
+[schedule]
+micro_interval_sec = 1200       # Trigger a micro-break every 20 minutes of active viewing
+micro_duration_sec = 20         # Micro-break duration (20 seconds)
+long_every_n_micros = 4         # Promote every 4th micro-break (~80 minutes) to a long break
+long_duration_sec = 180         # Long-break duration (3 minutes)
+natural_idle_reset_sec = 30     # Natural keyboard/mouse idle >= 30s deducts & resets micro-break
+
+[anti_habit]
+pre_cue_sec = 15                # Show non-activating top HUD capsule 15s before break
+max_defer_count = 1             # Max "+2m" wrap-up defers per break cycle
+typing_burst_max_wait_sec = 30  # Max automatic deferral while high-cadence typing continues
+locked_calm_micro_sec = 5       # Initial vacuum lock on micro-break (no skip UI / no shortcuts)
+locked_calm_long_sec = 8        # Initial vacuum lock on long-break
+unlock_mode = "random_keys"     # "random_keys" (dynamic letter sequence) or "hold_esc" (damped hold)
+
+[suppression]
+suppress_on_mic_or_camera = true
+mic_debounce_sec = 4            # Ignore transient mic/dictation activations shorter than 4s
+suppress_on_mirror_or_airplay = true
+suppress_on_unfamiliar_display = true  # Auto-suppress on unknown projectors / conference displays
+post_meeting_grace_sec = 150    # 2.5 minutes soft landing after meeting or projection ends
+trusted_displays = [            # Trusted desk/home display fingerprints (will not auto-suppress)
+  # "vendor:10ac-model:d0b3-serial:849201"
+]
+presentation_apps = [           # Bundle IDs suppressed when in presentation/fullscreen (IDEs & browsers excluded)
+  "com.apple.iWork.Keynote",
+  "com.microsoft.Powerpoint",
+]

@@ -1,0 +1,16 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Node / Frontend
+node_modules/
+apps/daemon/dist/
+
+# macOS
+.DS_Store
+*.swp
+
+# Local build & release artifacts
+release-assets/
+*.dmg
+*.app.zip

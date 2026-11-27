@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lull 偏好设置</title>
+    <link rel="stylesheet" href="./settings.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="header">
+        <div>
+          <h1>Lull</h1>
+          <p class="subtitle" id="status-line">运行中</p>
+        </div>
+        <button id="test-break-btn" class="ghost-btn" type="button">立即微休</button>
+      </header>
+
+      <form id="settings-form" class="sections">
+        <section class="card">
+          <h2>护眼节律</h2>
+          <div class="grid">
+            <label class="field">
+              <span>微休间隔（分钟）</span>
+              <input type="number" id="micro_interval_min" min="1" max="120" required />
+            </label>
+            <label class="field">
+              <span>微休时长（秒）</span>
+              <input type="number" id="micro_duration_sec" min="5" max="120" required />
+            </label>
+            <label class="field">
+              <span>每 N 轮微休升级长休</span>
+              <input type="number" id="long_every_n_micros" min="1" max="20" required />
+            </label>
+            <label class="field">
+              <span>长休时长（分钟）</span>
+              <input type="number" id="long_duration_min" min="1" max="15" required />
+            </label>
+            <label class="field">
+              <span>自然离屏抵扣阈值（秒）</span>
+              <input type="number" id="natural_idle_reset_sec" min="10" max="600" required />
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>反肌肉记忆摩擦</h2>
+          <div class="grid">
+            <label class="field">
+              <span>前置预告胶囊（秒）</span>
+              <input type="number" id="pre_cue_sec" min="5" max="60" required />
+            </label>
+            <label class="field">
+              <span>单轮最多顺延次数（+2m）</span>
+              <input type="number" id="max_defer_count" min="0" max="5" required />
+            </label>
+            <label class="field">
+              <span>微休冷静锁定期（秒）</span>
+              <input type="number" id="locked_calm_micro_sec" min="0" max="30" required />
+            </label>
+            <label class="field">
+              <span>长休冷静锁定期（秒）</span>
+              <input type="number" id="locked_calm_long_sec" min="0" max="60" required />
+            </label>
+            <label class="field">
+              <span>打字脉冲最大顺延（秒）</span>
+              <input type="number" id="typing_burst_max_wait_sec" min="0" max="120" required />
+            </label>
+            <label class="field">
+              <span>解锁摩擦方式</span>
+              <select id="unlock_mode">
+                <option value="random_keys">动态随机字母序列</option>
+                <option value="hold_esc">长按 Esc 阻尼进度环</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>会议与投屏防打扰</h2>
+          <div class="toggles">
+            <label class="toggle">
+              <input type="checkbox" id="suppress_on_mic_or_camera" />
+              <span>麦克风或摄像头占用时静默（自动过滤 4 秒内短语音）</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="suppress_on_mirror_or_airplay" />
+              <span>双屏镜像或 AirPlay 无线投屏时静默</span>
+            </label>
+            <label class="toggle">
+              <input type="checkbox" id="suppress_on_unfamiliar_display" />
+              <span>接入未信任的陌生外接屏 / 投影仪时自动静默</span>
+            </label>
+          </div>
+          <div class="grid compact">
+            <label class="field">
+              <span>麦克风防抖窗口（秒）</span>
+              <input type="number" id="mic_debounce_sec" min="1" max="30" required />
+            </label>
+            <label class="field">
+              <span>会后软着陆缓冲（秒）</span>
+              <input type="number" id="post_meeting_grace_sec" min="10" max="600" required />
+            </label>
+          </div>
+
+          <div class="displays-block">
+            <div class="subhead">当前外接显示器与受信任工位屏</div>
+            <div id="displays-list" class="display-list"></div>
+          </div>
+
+          <label class="field full">
+            <span>演示全屏静默应用（每行一个 Bundle ID，不含 IDE 与浏览器）</span>
+            <textarea id="presentation_apps" rows="3"></textarea>
+          </label>
+        </section>
+
+        <footer class="footer">
+          <span class="config-path" id="config-path">~/.config/lull/config.toml</span>
+          <div class="actions">
+            <span class="save-msg" id="save-msg"></span>
+            <button type="submit" class="primary-btn">保存配置</button>
+          </div>
+        </footer>
+      </form>
+    </main>
+    <script type="module" src="./settings.ts"></script>
+  </body>
+</html>
