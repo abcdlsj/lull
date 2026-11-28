@@ -7,6 +7,20 @@ interface CueCopy {
   whisper: string;
 }
 
+interface ThemeDef {
+  id: "ink" | "mist" | "dusk" | "indigo" | "stone";
+  zh: string;
+  en: string;
+}
+
+const THEMES: ThemeDef[] = [
+  { id: "ink", zh: "墨影", en: "Obsidian" },
+  { id: "mist", zh: "远山", en: "Pine Mist" },
+  { id: "dusk", zh: "暮岚", en: "Amber Dusk" },
+  { id: "indigo", zh: "静夜", en: "Indigo" },
+  { id: "stone", zh: "素石", en: "Warm Ash" },
+];
+
 const MICRO_CUES: Record<Language, CueCopy[]> = {
   zh: [
     {
@@ -25,6 +39,10 @@ const MICRO_CUES: Record<Language, CueCopy[]> = {
       prompt: "轻轻合眼片刻，让视觉归于安静",
       whisper: "吸气四秒 · 呼气四秒",
     },
+    {
+      prompt: "看一看远处柔和的轮廓，让眼球微微转动",
+      whisper: "暂时抽离屏幕 · 留一段呼吸的空白",
+    },
   ],
   en: [
     {
@@ -42,6 +60,10 @@ const MICRO_CUES: Record<Language, CueCopy[]> = {
     {
       prompt: "Close your eyes gently and let the glare fade",
       whisper: "Inhale for four · exhale for four",
+    },
+    {
+      prompt: "Trace a soft distant outline across the room",
+      whisper: "Step back from the glow · let stillness settle",
     },
   ],
 };
@@ -92,7 +114,6 @@ ringProgressEl.style.strokeDashoffset = APERTURE_CIRCUMFERENCE.toFixed(2);
 
 let latestSnap: UiSnapshot | null = null;
 let lastSeqKey = "";
-let cueIndex = Math.floor(Math.random() * 4);
 let holdStartMs: number | null = null;
 let holdRaf: number | null = null;
 const failsafeTimestamps: number[] = [];
@@ -174,29 +195,45 @@ function renderHoldEsc(lang: Language, requiredMs: number, progress: number) {
   `;
 }
 
+function ensurePrimaryFocus() {
+  if (isSecondary) return;
+  window.focus();
+  if (!document.hasFocus()) {
+    void invoke("claim_overlay_focus");
+  }
+}
+
 function render(snap: UiSnapshot) {
   const prevPhase = latestSnap?.phase;
   latestSnap = snap;
   const lang = snap.language;
 
+  // Deterministic rotation synced across primary & all secondary displays via `break_seq`.
+  const seq = Math.max(0, snap.break_seq);
+  const theme = THEMES[(seq > 0 ? seq - 1 : 0) % THEMES.length];
+  if (veilEl.dataset.theme !== theme.id) {
+    veilEl.dataset.theme = theme.id;
+  }
+
   if (prevPhase !== "break_locked" && snap.phase === "break_locked") {
-    cueIndex += 1;
     lastSeqKey = "";
+    ensurePrimaryFocus();
   }
 
   const pool = snap.break_kind === "long" ? LONG_CUES[lang] : MICRO_CUES[lang];
-  const cue = pool[cueIndex % pool.length];
+  const cue = pool[(seq > 0 ? seq - 1 : 0) % pool.length];
 
   promptEl.textContent = cue.prompt;
   whisperEl.textContent = cue.whisper;
-  kindEl.textContent =
+  const kindLabel =
     snap.break_kind === "long"
       ? lang === "en"
-        ? "LONG BREAK"
+        ? "LONG"
         : "长休"
       : lang === "en"
-        ? "MICRO BREAK"
+        ? "MICRO"
         : "微休";
+  kindEl.textContent = `${lang === "en" ? theme.en.toUpperCase() : theme.zh} · ${kindLabel}`;
   renderRhythmDots(snap.completed_micros_since_long, snap.long_every_n_micros);
 
   const total = Math.max(1, snap.break_total_sec);
@@ -214,6 +251,10 @@ function render(snap: UiSnapshot) {
     frictionEl.classList.remove("visible", "active", "shake");
     frictionEl.innerHTML = "";
     return;
+  }
+
+  if (prevPhase !== "break_skippable") {
+    ensurePrimaryFocus();
   }
 
   if (snap.unlock_challenge.mode === "random_keys") {
@@ -308,4 +349,10 @@ void listen<UiSnapshot>("lull://snapshot", (ev) => {
   render(ev.payload);
 });
 
-void invoke<UiSnapshot>("get_snapshot").then(render);
+void invoke<UiSnapshot>("get_snapshot").then((snap) => {
+  render(snap);
+  if (!isSecondary && (snap.phase === "break_locked" || snap.phase === "break_skippable")) {
+    void invoke("claim_overlay_focus");
+    window.focus();
+  }
+});

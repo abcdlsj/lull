@@ -32,6 +32,7 @@ export interface UiSnapshot {
   language: Language;
   phase: Phase;
   break_kind: BreakKind;
+  break_seq: number;
   next_break_in_sec: number;
   pre_cue_remaining_sec: number;
   waiting_for_typing_pause: boolean;

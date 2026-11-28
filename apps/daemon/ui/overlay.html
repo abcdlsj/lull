@@ -7,14 +7,19 @@
     <link rel="stylesheet" href="./overlay.css" />
   </head>
   <body>
-    <main class="veil" id="veil">
+    <main class="veil" id="veil" data-theme="ink">
       <div class="atmosphere" aria-hidden="true"></div>
       <div class="grain" aria-hidden="true"></div>
+      <div class="motif-layer" aria-hidden="true">
+        <div class="horizon-rule"></div>
+        <div class="zen-axis-v"></div>
+        <div class="zen-axis-h"></div>
+      </div>
 
       <header class="meta-bar" aria-hidden="true">
         <span class="meta-clock" id="meta-clock"></span>
         <div class="meta-rhythm">
-          <span class="meta-kind" id="meta-kind">微休</span>
+          <span class="meta-kind" id="meta-kind">墨影 · 微休</span>
           <span class="rhythm-dots" id="rhythm-dots"></span>
         </div>
       </header>
@@ -22,7 +27,15 @@
       <section class="center" id="primary-center">
         <div class="aperture" aria-hidden="true">
           <div class="breath-halo"></div>
+          <div class="ripple ripple-a"></div>
+          <div class="ripple ripple-b"></div>
           <svg class="aperture-svg" viewBox="0 0 128 128">
+            <g class="compass-ticks">
+              <line x1="64" y1="3" x2="64" y2="10" />
+              <line x1="64" y1="118" x2="64" y2="125" />
+              <line x1="3" y1="64" x2="10" y2="64" />
+              <line x1="118" y1="64" x2="125" y2="64" />
+            </g>
             <circle class="ring-orbit" cx="64" cy="64" r="56"></circle>
             <circle class="ring-track" cx="64" cy="64" r="46"></circle>
             <circle class="ring-progress" id="ring-progress" cx="64" cy="64" r="46"></circle>

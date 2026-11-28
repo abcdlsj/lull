@@ -174,6 +174,11 @@ fn trigger_break_now(
 }
 
 #[tauri::command]
+fn claim_overlay_focus(app: AppHandle) {
+    windows::focus_primary_overlay(&app);
+}
+
+#[tauri::command]
 fn get_settings_payload(state: tauri::State<'_, DaemonState>) -> SettingsPayload {
     let config = state.fsm.lock().config().clone();
     SettingsPayload {
@@ -363,6 +368,7 @@ pub fn run() {
             complete_hold_esc,
             trigger_emergency_failsafe,
             trigger_break_now,
+            claim_overlay_focus,
             get_settings_payload,
             save_config,
             trust_display,

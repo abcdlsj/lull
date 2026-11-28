@@ -80,6 +80,8 @@ pub struct UiSnapshot {
     pub language: Language,
     pub phase: Phase,
     pub break_kind: BreakKind,
+    /// Monotonic counter incremented on every break entry so multi-display themes stay in sync.
+    pub break_seq: u32,
     /// Estimated remaining active seconds until the next break.
     pub next_break_in_sec: u32,
     /// Remaining seconds in `PreBreakCue` (0 if holding for typing cadence).
@@ -129,6 +131,7 @@ pub struct FsmEngine {
     break_total_ms: u64,
     break_locked_ms: u64,
     break_watchdog_deadline_ms: u64,
+    break_seq: u32,
     active_friction: Option<FrictionParams>,
     active_challenge: Option<UnlockChallenge>,
 
@@ -165,6 +168,7 @@ impl FsmEngine {
             break_total_ms: 0,
             break_locked_ms: 0,
             break_watchdog_deadline_ms: 0,
+            break_seq: 0,
             active_friction: None,
             active_challenge: None,
             grace_started_ms: 0,
@@ -472,6 +476,7 @@ impl FsmEngine {
 
         self.pending_kind = kind;
         self.phase = Phase::BreakLocked;
+        self.break_seq = self.break_seq.wrapping_add(1);
         self.break_started_ms = now_ms;
         self.break_total_ms = u64::from(total_sec) * 1000;
         self.break_locked_ms = u64::from(friction.locked_calm_sec) * 1000;
@@ -779,6 +784,7 @@ impl FsmEngine {
             language: self.config.language,
             phase: self.phase,
             break_kind: self.pending_kind,
+            break_seq: self.break_seq,
             next_break_in_sec,
             pre_cue_remaining_sec,
             waiting_for_typing_pause,

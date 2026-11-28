@@ -212,6 +212,55 @@ pub unsafe fn configure_break_overlay_prewarm(ns_window_ptr: *mut c_void, displa
     win.orderFrontRegardless();
 }
 
+/// Recursively locates the embedded `WKWebView` inside `contentView` and assigns it as
+/// the window's `firstResponder` so keyboard events work immediately without a mouse click.
+unsafe fn make_webview_first_responder(win: &NSWindow) {
+    let Some(content_view) = win.contentView() else {
+        return;
+    };
+    let wk_cls = objc2::runtime::AnyClass::get(c"WKWebView");
+    let Some(wk_cls) = wk_cls else {
+        return;
+    };
+
+    fn find_wk(view: &objc2_app_kit::NSView, target: &objc2::runtime::AnyClass) -> *mut AnyObject {
+        let is_match: bool = unsafe { msg_send![view, isKindOfClass: target] };
+        if is_match {
+            return (view as *const objc2_app_kit::NSView) as *mut AnyObject;
+        }
+        for sub in view.subviews().iter() {
+            let found = find_wk(&sub, target);
+            if !found.is_null() {
+                return found;
+            }
+        }
+        std::ptr::null_mut()
+    }
+
+    let webview = find_wk(&content_view, wk_cls);
+    if !webview.is_null() {
+        let _: bool = msg_send![win, makeFirstResponder: webview];
+    }
+}
+
+/// Ensures the accessory app is active, the overlay window is key, and its `WKWebView`
+/// holds first-responder keyboard focus (crucial after NSMenu dismissal or initial page load).
+///
+/// # Safety
+/// Must be called on the main thread with a valid `NSWindow*`.
+pub unsafe fn focus_overlay_webview(ns_window_ptr: *mut c_void) {
+    if ns_window_ptr.is_null() {
+        return;
+    }
+    let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+    let mtm = MainThreadMarker::new_unchecked();
+    let app = NSApplication::sharedApplication(mtm);
+    #[allow(deprecated)]
+    app.activateIgnoringOtherApps(true);
+    win.makeKeyAndOrderFront(None);
+    make_webview_first_responder(win);
+}
+
 /// Smoothly reveals a Break Overlay over 300ms (or immediately if freshly spawned).
 /// Primary overlay activates key focus so stray keystrokes never leak into the underlying editor.
 ///
@@ -234,11 +283,7 @@ pub unsafe fn reveal_break_overlay(
 
     if take_focus {
         remember_previous_frontmost_app();
-        let mtm = MainThreadMarker::new_unchecked();
-        let app = NSApplication::sharedApplication(mtm);
-        #[allow(deprecated)]
-        app.activateIgnoringOtherApps(true);
-        win.makeKeyAndOrderFront(None);
+        focus_overlay_webview(ns_window_ptr);
     }
 
     if animate {

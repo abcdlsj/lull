@@ -193,15 +193,29 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
                         );
                     }
                 }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    if is_primary {
-                        let _ = win.set_focus();
-                    }
+                if is_primary {
+                    let _ = win.set_focus();
                 }
             }
         }
     });
+
+    // Re-assert keyboard focus on the primary overlay after NSMenu dismissal / initial
+    // WKWebView navigation so unlock keystrokes work immediately without a click.
+    let app_focus = app.clone();
+    thread::Builder::new()
+        .name("lull-focus-assert".into())
+        .spawn(move || {
+            for delay_ms in [120u64, 320u64] {
+                thread::sleep(Duration::from_millis(delay_ms));
+                let state = app_focus.state::<DaemonState>();
+                if state.overlay_gen.load(Ordering::SeqCst) != gen {
+                    return;
+                }
+                focus_primary_overlay(&app_focus);
+            }
+        })
+        .ok();
 
     // Independent Rust Watchdog Thread (never relies on JS timers).
     let app_wd = app.clone();
@@ -222,6 +236,45 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
             }
         })
         .ok();
+}
+
+/// Claims macOS key focus and WKWebView first-responder status on the primary overlay window.
+pub fn focus_primary_overlay(app: &AppHandle) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let state = app_clone.state::<DaemonState>();
+        let displays = state.platform.list_displays();
+        let primary_id = state
+            .platform
+            .cursor_display()
+            .map(|d| d.display_id)
+            .or_else(|| displays.first().map(|d| d.display_id))
+            .unwrap_or(0);
+        let labels = state.overlay_labels.lock().clone();
+        let primary_label = labels
+            .iter()
+            .enumerate()
+            .find(|(idx, _)| {
+                displays
+                    .get(*idx)
+                    .map(|d| d.display_id == primary_id)
+                    .unwrap_or(*idx == 0)
+            })
+            .map(|(_, lbl)| lbl.clone())
+            .or_else(|| labels.into_iter().next());
+
+        if let Some(label) = primary_label {
+            if let Some(win) = app_clone.get_webview_window(&label) {
+                #[cfg(target_os = "macos")]
+                if let Ok(ptr) = win.ns_window() {
+                    unsafe {
+                        lull_platform_macos::panel::focus_overlay_webview(ptr);
+                    }
+                }
+                let _ = win.set_focus();
+            }
+        }
+    });
 }
 
 /// Immediately hides and destroys all overlay windows (<50ms) and restores previous app focus.

@@ -1,14 +1,77 @@
 :root {
-  /* Deep matte warm obsidian-charcoal veil (low contrast, zero glare) */
-  --veil-bg: rgba(20, 21, 24, 0.84);
+  /* Default theme tokens (ink — Nocturnal Obsidian) */
+  --veil-bg: rgba(20, 21, 24, 0.85);
+  --wash-a: rgba(226, 214, 192, 0.06);
+  --wash-b: rgba(176, 190, 204, 0.05);
   --ivory: #f0ede6;
   --text-primary: rgba(240, 237, 230, 0.9);
   --text-whisper: rgba(232, 228, 220, 0.42);
-  --text-meta: rgba(232, 228, 220, 0.3);
-  --ring-orbit: rgba(240, 237, 230, 0.055);
+  --text-meta: rgba(232, 228, 220, 0.32);
+  --ring-orbit: rgba(240, 237, 230, 0.06);
   --ring-track: rgba(240, 237, 230, 0.11);
-  --ring-arc: rgba(240, 237, 230, 0.84);
+  --ring-arc: rgba(240, 237, 230, 0.85);
+  --halo: rgba(240, 237, 230, 0.09);
   --warn: #d4968e;
+}
+
+/* Theme 2: mist — 远山 · Pine Mist */
+.veil[data-theme="mist"] {
+  --veil-bg: rgba(17, 24, 23, 0.86);
+  --wash-a: rgba(164, 204, 189, 0.085);
+  --wash-b: rgba(132, 166, 174, 0.06);
+  --ivory: #e8f0ec;
+  --text-primary: rgba(232, 240, 236, 0.9);
+  --text-whisper: rgba(206, 224, 216, 0.44);
+  --text-meta: rgba(206, 224, 216, 0.34);
+  --ring-orbit: rgba(190, 220, 208, 0.075);
+  --ring-track: rgba(190, 220, 208, 0.12);
+  --ring-arc: rgba(204, 230, 218, 0.84);
+  --halo: rgba(176, 214, 198, 0.11);
+}
+
+/* Theme 3: dusk — 暮岚 · Amber Dusk */
+.veil[data-theme="dusk"] {
+  --veil-bg: rgba(27, 22, 19, 0.86);
+  --wash-a: rgba(226, 184, 146, 0.09);
+  --wash-b: rgba(186, 148, 132, 0.06);
+  --ivory: #f3eae0;
+  --text-primary: rgba(243, 234, 224, 0.91);
+  --text-whisper: rgba(232, 214, 198, 0.44);
+  --text-meta: rgba(232, 214, 198, 0.34);
+  --ring-orbit: rgba(236, 210, 186, 0.07);
+  --ring-track: rgba(236, 210, 186, 0.12);
+  --ring-arc: rgba(238, 216, 192, 0.86);
+  --halo: rgba(230, 192, 156, 0.11);
+}
+
+/* Theme 4: indigo — 静夜 · Deep Indigo */
+.veil[data-theme="indigo"] {
+  --veil-bg: rgba(17, 21, 30, 0.87);
+  --wash-a: rgba(164, 188, 224, 0.085);
+  --wash-b: rgba(142, 156, 204, 0.06);
+  --ivory: #eaeff7;
+  --text-primary: rgba(234, 239, 247, 0.9);
+  --text-whisper: rgba(204, 216, 236, 0.44);
+  --text-meta: rgba(204, 216, 236, 0.34);
+  --ring-orbit: rgba(196, 212, 238, 0.075);
+  --ring-track: rgba(196, 212, 238, 0.12);
+  --ring-arc: rgba(214, 226, 244, 0.85);
+  --halo: rgba(178, 198, 232, 0.11);
+}
+
+/* Theme 5: stone — 素石 · Warm Ash */
+.veil[data-theme="stone"] {
+  --veil-bg: rgba(26, 25, 23, 0.86);
+  --wash-a: rgba(226, 220, 208, 0.075);
+  --wash-b: rgba(194, 186, 174, 0.055);
+  --ivory: #eeeae2;
+  --text-primary: rgba(238, 234, 226, 0.9);
+  --text-whisper: rgba(222, 216, 206, 0.44);
+  --text-meta: rgba(222, 216, 206, 0.33);
+  --ring-orbit: rgba(232, 226, 216, 0.07);
+  --ring-track: rgba(232, 226, 216, 0.12);
+  --ring-arc: rgba(236, 231, 222, 0.84);
+  --halo: rgba(224, 218, 206, 0.1);
 }
 
 * {
@@ -41,26 +104,102 @@ body {
   backdrop-filter: blur(42px) saturate(112%);
   -webkit-backdrop-filter: blur(42px) saturate(112%);
   overflow: hidden;
+  transition: background 600ms ease;
 }
 
-/* Slow, organic low-contrast twilight atmospheric drift (zero visual noise) */
+/* Slow, organic low-contrast atmospheric drift */
 .atmosphere {
   position: absolute;
   inset: -20%;
   pointer-events: none;
   background:
-    radial-gradient(48% 44% at 32% 30%, rgba(226, 214, 192, 0.055) 0%, transparent 72%),
-    radial-gradient(52% 48% at 72% 72%, rgba(176, 190, 204, 0.048) 0%, transparent 74%);
+    radial-gradient(50% 46% at 30% 28%, var(--wash-a) 0%, transparent 72%),
+    radial-gradient(54% 50% at 72% 72%, var(--wash-b) 0%, transparent 74%);
   animation: drift 24s ease-in-out infinite alternate;
 }
 
-/* Fine architectural matte film grain to eliminate banding */
+/* Fine architectural matte grain */
 .grain {
   position: absolute;
   inset: 0;
   pointer-events: none;
   opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+/* Theme-specific architectural backdrop motifs */
+.motif-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.horizon-rule,
+.zen-axis-v,
+.zen-axis-h {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+/* Dusk motif: serene distant horizon line */
+.horizon-rule {
+  top: 50%;
+  left: 14%;
+  right: 14%;
+  height: 0.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(238, 212, 186, 0.16) 28%,
+    rgba(238, 212, 186, 0.06) 50%,
+    rgba(238, 212, 186, 0.16) 72%,
+    transparent 100%
+  );
+  transform: translateY(-48px);
+}
+
+.veil[data-theme="dusk"] .horizon-rule {
+  opacity: 1;
+}
+
+/* Stone motif: minimalist wabi-sabi stillness hairlines */
+.zen-axis-v {
+  top: 12%;
+  bottom: 12%;
+  left: 50%;
+  width: 0.5px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(232, 226, 216, 0.09) 25%,
+    transparent 42%,
+    transparent 58%,
+    rgba(232, 226, 216, 0.09) 75%,
+    transparent 100%
+  );
+}
+
+.zen-axis-h {
+  left: 16%;
+  right: 16%;
+  top: 50%;
+  height: 0.5px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(232, 226, 216, 0.09) 26%,
+    transparent 44%,
+    transparent 56%,
+    rgba(232, 226, 216, 0.09) 74%,
+    transparent 100%
+  );
+  transform: translateY(-48px);
+}
+
+.veil[data-theme="stone"] .zen-axis-v,
+.veil[data-theme="stone"] .zen-axis-h {
+  opacity: 1;
 }
 
 /* Whisper-quiet top metadata bar */
@@ -91,7 +230,7 @@ body {
 
 .meta-kind {
   font-size: 11px;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
 }
 
 .rhythm-dots {
@@ -104,11 +243,12 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: rgba(240, 237, 230, 0.22);
+  background: var(--ring-track);
 }
 
 .rhythm-dot.filled {
-  background: rgba(240, 237, 230, 0.72);
+  background: var(--ring-arc);
+  opacity: 0.78;
 }
 
 /* Centerpiece */
@@ -125,20 +265,37 @@ body {
 
 .aperture {
   position: relative;
-  width: 128px;
-  height: 128px;
+  width: 132px;
+  height: 132px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-/* Slow 8-second physiological breath halo (4s inhale / 4s exhale) */
 .breath-halo {
   position: absolute;
-  inset: 10px;
+  inset: 8px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(240, 237, 230, 0.085) 0%, rgba(240, 237, 230, 0.02) 56%, transparent 72%);
+  background: radial-gradient(circle, var(--halo) 0%, transparent 72%);
   animation: breath-scale 8s ease-in-out infinite;
+}
+
+/* Mist motif: tranquil expanding mountain-water ripples */
+.ripple {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 0.6px solid var(--ring-arc);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.veil[data-theme="mist"] .ripple-a {
+  animation: ripple-out 8s ease-out infinite;
+}
+
+.veil[data-theme="mist"] .ripple-b {
+  animation: ripple-out 8s ease-out 4s infinite;
 }
 
 .aperture-svg {
@@ -147,6 +304,18 @@ body {
   width: 100%;
   height: 100%;
   transform: rotate(-90deg);
+}
+
+/* Indigo motif: observatory cardinal ticks */
+.compass-ticks {
+  stroke: var(--ring-arc);
+  stroke-width: 0.9;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.veil[data-theme="indigo"] .compass-ticks {
+  opacity: 0.36;
 }
 
 .ring-orbit {
@@ -182,7 +351,8 @@ body {
 .mini-shutter {
   width: 16px;
   height: 16px;
-  color: rgba(240, 237, 230, 0.65);
+  color: var(--ring-arc);
+  opacity: 0.74;
 }
 
 .shutter-top {
@@ -192,7 +362,7 @@ body {
 
 .shutter-bot {
   fill: currentColor;
-  opacity: 0.65;
+  opacity: 0.62;
   animation: lid-bot 8s ease-in-out infinite;
 }
 
@@ -217,7 +387,7 @@ body {
   letter-spacing: 0.055em;
   line-height: 1.55;
   color: var(--text-primary);
-  max-width: 560px;
+  max-width: 580px;
 }
 
 .whisper {
@@ -236,9 +406,9 @@ body {
 }
 
 .veil.secondary .aperture {
-  width: 72px;
-  height: 72px;
-  opacity: 0.55;
+  width: 74px;
+  height: 74px;
+  opacity: 0.58;
 }
 
 .veil.secondary .mini-shutter {
@@ -265,11 +435,11 @@ body {
 }
 
 .friction-zone.visible {
-  opacity: 0.34;
+  opacity: 0.36;
 }
 
 .friction-zone.visible.active {
-  opacity: 0.78;
+  opacity: 0.8;
 }
 
 .friction-zone.shake {
@@ -302,7 +472,7 @@ body {
 }
 
 .key-char.matched {
-  border-color: rgba(240, 237, 230, 0.72);
+  border-color: var(--ring-arc);
   background: rgba(240, 237, 230, 0.22);
   color: #ffffff;
 }
@@ -326,7 +496,7 @@ body {
 
 .ring-bg {
   fill: none;
-  stroke: rgba(240, 237, 230, 0.16);
+  stroke: var(--ring-track);
   stroke-width: 1.8;
 }
 
@@ -367,6 +537,17 @@ body {
   50% {
     transform: scale(1.04);
     opacity: 0.95;
+  }
+}
+
+@keyframes ripple-out {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.26;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
   }
 }
 

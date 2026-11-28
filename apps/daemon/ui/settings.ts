@@ -4,123 +4,99 @@ import type { Config, DisplayInfo, Language, SettingsPayload, UiSnapshot, Unlock
 
 const I18N: Record<Language, Record<string, string>> = {
   zh: {
-    tab_rhythm: "节律与摩擦",
-    tab_shield: "防打扰与显示器",
+    tab_rhythm: "节律",
+    tab_shield: "防打扰",
     preview_break: "预览微休",
-    group_general: "通用",
-    lang_title: "界面语言",
-    lang_desc: "同步应用于菜单栏、休息遮罩与偏好设置",
     group_schedule: "护眼节律",
     micro_interval_title: "微休间隔",
-    micro_interval_desc: "连续有效用眼达到该时长后提示远眺",
-    micro_duration_title: "微休时长",
-    micro_duration_desc: "单次远眺放松的持续时间",
+    micro_duration_title: "远眺时长",
     long_every_title: "长休节律",
-    long_every_desc: "每完成若干轮微休后升级为一次长休",
     long_duration_title: "长休时长",
-    long_duration_desc: "起身离开屏幕的完整休息时间",
-    idle_reset_title: "自然离屏抵扣",
-    idle_reset_desc: "无键鼠操作满该时长自动归零本轮微休",
-    group_friction: "反肌肉记忆摩擦",
-    unlock_mode_title: "解锁确认方式",
-    unlock_mode_desc: "冷静期结束后打破条件反射的有意识操作",
+    group_friction: "反习惯与留白",
+    unlock_mode_title: "解锁方式",
     mode_random: "随机字母",
     mode_hold: "长按 Esc",
-    calm_lock_title: "绝对冷静锁定期",
-    calm_lock_desc: "遮罩初期隐藏退出入口并屏蔽单键关闭",
+    calm_lock_title: "冷静锁定期",
+    calm_lock_hint: "初期隐去退出入口",
     prefix_micro: "微",
     prefix_long: "长",
-    pre_cue_title: "前置预告胶囊",
-    pre_cue_desc: "休息前在顶部无焦点浮现预告提示",
-    max_defer_title: "收尾顺延上限",
-    max_defer_desc: "单轮允许 ⌘. 顺延 +2m 的最大次数",
-    typing_wait_title: "打字脉冲等待上限",
-    typing_wait_desc: "高频打字时自动等待输入停顿的最长时间",
-    group_shield: "会议与投屏自动静默",
-    mic_cam_title: "麦克风与摄像头监听",
-    mic_cam_desc: "音视频通话占用硬件采集设备时自动静默",
-    mic_debounce_title: "短语音防抖窗口",
-    mic_debounce_desc: "过滤短于该时长的瞬态语音输入与听写",
-    mirror_title: "镜像与无线投屏保护",
-    mirror_desc: "开启屏幕镜像或 AirPlay 时即时熔断遮罩",
-    unfamiliar_title: "陌生外接屏保护",
-    unfamiliar_desc: "接入未信任的会议室大屏或投影仪时自动静默",
-    grace_title: "会后软着陆缓冲",
-    grace_desc: "结束会议或拔线后预留保存纪要的缓冲时间",
-    group_displays: "受信任工位显示器",
+    idle_reset_title: "自然离屏抵扣",
+    idle_reset_hint: "无操作达标自动归零",
+    pre_cue_title: "前置预告",
+    defer_and_typing_title: "顺延与打字缓冲",
+    defer_and_typing_hint: "⌘. +2m 次数 / 高频输入上限",
+    lang_title: "界面语言",
+    group_shield: "自动静默",
+    mic_cam_title: "麦克风与摄像头",
+    mic_cam_hint: "音视频通话中自动静默",
+    mirror_title: "镜像与无线投屏",
+    unfamiliar_title: "陌生外接屏",
+    unfamiliar_hint: "未信任大屏或投影即时静默",
+    debounce_grace_title: "防抖与会后缓冲",
+    debounce_grace_hint: "短语音过滤 / 会后软着陆",
+    group_displays: "受信任工位屏",
     group_presentation: "全屏演示静默应用",
-    presentation_desc: "每行一个 Bundle ID，仅在独占放映态静默（普通全屏 IDE 与浏览器不受影响）",
-    unit_min: "分钟",
+    presentation_hint: "每行一个 Bundle ID · 不含 IDE 与浏览器",
+    unit_min_short: "min",
+    unit_sec_short: "sec",
     unit_sec: "秒",
     unit_cycles: "轮",
     unit_times: "次",
-    display_empty: "当前未连接外接显示器。接入常用工位显示器后可在此一键设为信任。",
+    display_empty: "未连接外接显示器 · 接入常用工位屏后可在此信任",
     display_saved_offline: "已保存的工位显示器（未连接）",
     display_trust: "设为工位屏",
     display_untrust: "移除信任",
-    badge_synced: "已同步至 config.toml",
-    badge_trusted: "已加入白名单",
-    badge_untrusted: "已移除信任",
+    badge_synced: "已同步",
+    badge_trusted: "已信任",
+    badge_untrusted: "已移除",
     badge_failed: "保存失败",
   },
   en: {
-    tab_rhythm: "Rhythm & Friction",
-    tab_shield: "Shield & Displays",
-    preview_break: "Preview Break",
-    group_general: "General",
-    lang_title: "Language",
-    lang_desc: "Applied across the menu bar, break veil, and preferences",
-    group_schedule: "Rest Rhythm",
-    micro_interval_title: "Micro-Break Interval",
-    micro_interval_desc: "Active viewing duration before prompting a distant gaze",
-    micro_duration_title: "Micro-Break Duration",
-    micro_duration_desc: "Length of each brief visual rest",
-    long_every_title: "Long-Break Cadence",
-    long_every_desc: "Promote every Nth micro-break to a full long break",
-    long_duration_title: "Long-Break Duration",
-    long_duration_desc: "Time to step away from the desk and rest your eyes",
-    idle_reset_title: "Natural Idle Credit",
-    idle_reset_desc: "Inactivity duration that automatically resets the micro-break timer",
-    group_friction: "Anti-Habit Friction",
-    unlock_mode_title: "Conscious Unlock",
-    unlock_mode_desc: "Deliberate action required to skip after the calm lock expires",
+    tab_rhythm: "Rhythm",
+    tab_shield: "Shield",
+    preview_break: "Preview",
+    group_schedule: "Rest Cadence",
+    micro_interval_title: "Interval",
+    micro_duration_title: "Gaze",
+    long_every_title: "Every",
+    long_duration_title: "Long Break",
+    group_friction: "Friction & Pace",
+    unlock_mode_title: "Unlock Mode",
     mode_random: "Random Keys",
     mode_hold: "Hold Esc",
-    calm_lock_title: "Initial Calm Lock",
-    calm_lock_desc: "Hides exit controls and ignores single-key presses at break start",
+    calm_lock_title: "Calm Lock",
+    calm_lock_hint: "No exit controls at start",
     prefix_micro: "M",
     prefix_long: "L",
-    pre_cue_title: "Pre-Break Capsule",
-    pre_cue_desc: "Non-activating top cue shown before the break begins",
-    max_defer_title: "Wrap-Up Defers",
-    max_defer_desc: "Max +2m defers via ⌘. allowed per focus cycle",
-    typing_wait_title: "Typing Burst Grace",
-    typing_wait_desc: "Max wait for a natural typing pause before entering a break",
-    group_shield: "Meeting & Projection Shield",
-    mic_cam_title: "Mic & Camera Monitor",
-    mic_cam_desc: "Automatically silence breaks while a call or capture device is active",
-    mic_debounce_title: "Short Voice Debounce",
-    mic_debounce_desc: "Ignore transient dictation or voice clips shorter than this window",
-    mirror_title: "Mirror & AirPlay Shield",
-    mirror_desc: "Dismiss immediately when screen mirroring or AirPlay starts",
-    unfamiliar_title: "Unfamiliar Display Shield",
-    unfamiliar_desc: "Auto-silence when plugged into an untrusted projector or TV",
-    grace_title: "Post-Meeting Soft Landing",
-    grace_desc: "Grace buffer after a meeting or cast ends to wrap up notes",
+    idle_reset_title: "Natural Idle Credit",
+    idle_reset_hint: "Resets timer when away",
+    pre_cue_title: "Pre-Break Cue",
+    defer_and_typing_title: "Defer & Typing Grace",
+    defer_and_typing_hint: "⌘. +2m limit / burst wait",
+    lang_title: "Language",
+    group_shield: "Automatic Silence",
+    mic_cam_title: "Mic & Camera",
+    mic_cam_hint: "Silence during calls",
+    mirror_title: "Mirror & AirPlay",
+    unfamiliar_title: "Unfamiliar Displays",
+    unfamiliar_hint: "Protect projectors & TVs",
+    debounce_grace_title: "Debounce & Soft Landing",
+    debounce_grace_hint: "Short voice / post-meeting",
     group_displays: "Trusted Desk Displays",
-    group_presentation: "Fullscreen Presentation Apps",
-    presentation_desc: "One Bundle ID per line; normal fullscreen IDEs and browsers remain protected",
-    unit_min: "min",
-    unit_sec: "sec",
-    unit_cycles: "cycles",
-    unit_times: "max",
-    display_empty: "No external display connected. Plug in your desk monitor to trust it here.",
-    display_saved_offline: "Saved Desk Display (Disconnected)",
-    display_trust: "Trust Display",
-    display_untrust: "Remove Trust",
-    badge_synced: "Synced to config.toml",
-    badge_trusted: "Added to trusted displays",
-    badge_untrusted: "Removed from trusted displays",
+    group_presentation: "Presentation Apps",
+    presentation_hint: "One Bundle ID per line · IDEs & browsers unaffected",
+    unit_min_short: "min",
+    unit_sec_short: "sec",
+    unit_sec: "s",
+    unit_cycles: "×",
+    unit_times: "×",
+    display_empty: "No external display connected · plug in a desk monitor to trust it",
+    display_saved_offline: "Saved Desk Display (Offline)",
+    display_trust: "Trust",
+    display_untrust: "Remove",
+    badge_synced: "Synced",
+    badge_trusted: "Trusted",
+    badge_untrusted: "Removed",
     badge_failed: "Save failed",
   },
 };
@@ -168,7 +144,6 @@ function applyLanguage(lang: Language) {
   renderDisplays();
 }
 
-// Tab navigation
 for (const btn of tabButtons) {
   btn.addEventListener("click", () => {
     const target = btn.dataset.tab;
@@ -182,7 +157,6 @@ for (const btn of tabButtons) {
   });
 }
 
-// Language switcher
 for (const btn of langButtons) {
   btn.addEventListener("click", () => {
     const lang = btn.dataset.lang as Language;
@@ -192,7 +166,6 @@ for (const btn of langButtons) {
   });
 }
 
-// Unlock mode segmented control
 function syncSegmented(mode: UnlockMode) {
   selectedUnlockMode = mode;
   for (const btn of segButtons) {
@@ -218,23 +191,23 @@ function formatStatus(snap: UiSnapshot): string {
         return `Focusing · next ${label} in ~${mins} min`;
       }
       const label = snap.break_kind === "long" ? "长休" : "远眺";
-      return `专注计时中 · 约 ${mins} 分钟后${label}`;
+      return `专注中 · 约 ${mins} 分钟后${label}`;
     }
     case "pre_break_cue":
       return en
         ? `Break starting in ${snap.pre_cue_remaining_sec}s`
-        : `即将进入护眼休息（${snap.pre_cue_remaining_sec}s）`;
+        : `即将休息（${snap.pre_cue_remaining_sec}s）`;
     case "break_locked":
     case "break_skippable":
       return en
         ? `Resting eyes · ${snap.break_remaining_sec}s left`
-        : `护眼休息中 · 剩余 ${snap.break_remaining_sec}s`;
+        : `休息中 · 剩余 ${snap.break_remaining_sec}s`;
     case "suppressed":
-      return en ? "Shield active · breaks silently paused" : "防打扰静默保护已生效";
+      return en ? "Shield active · silently paused" : "静默保护已生效";
     case "post_suppression_grace":
       return en
-        ? `Soft landing · resuming in ${snap.grace_remaining_sec}s`
-        : `会后软着陆缓冲 · 剩余 ${snap.grace_remaining_sec}s`;
+        ? `Soft landing · ${snap.grace_remaining_sec}s`
+        : `会后缓冲 · ${snap.grace_remaining_sec}s`;
   }
 }
 
@@ -291,7 +264,7 @@ function renderDisplays() {
 
     const copy = document.createElement("div");
     copy.className = "row-copy";
-    copy.innerHTML = `<div class="row-title">${item.name}</div><div class="display-id">${item.id}</div>`;
+    copy.innerHTML = `<span class="row-title">${item.name}</span><span class="display-id">${item.id}</span>`;
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -317,7 +290,7 @@ function flashBadge(msg: string) {
   }
   badgeTimer = window.setTimeout(() => {
     saveMsgEl.classList.remove("show");
-  }, 2000);
+  }, 1800);
 }
 
 function readNum(id: string, fallback: number): number {
