@@ -8,6 +8,8 @@ import type {
   SettingsPayload,
   UiSnapshot,
   UnlockMode,
+  UpdateHandoffPayload,
+  UpdateStatus,
 } from "./types";
 
 const I18N: Record<Language, Record<string, string>> = {
@@ -62,6 +64,12 @@ const I18N: Record<Language, Record<string, string>> = {
     badge_trusted: "已信任",
     badge_untrusted: "已移除",
     badge_failed: "保存失败",
+    check_updates: "检查更新",
+    checking_updates: "检查中…",
+    badge_up_to_date: "已是最新版本",
+    badge_update_failed: "检查更新失败",
+    badge_updated_to: "已更新至",
+    badge_break_wait: "休息结束后可重启更新",
   },
   en: {
     tab_rhythm: "Rhythm",
@@ -114,6 +122,12 @@ const I18N: Record<Language, Record<string, string>> = {
     badge_trusted: "Trusted",
     badge_untrusted: "Removed",
     badge_failed: "Save failed",
+    check_updates: "Check for updates",
+    checking_updates: "Checking…",
+    badge_up_to_date: "Up to date",
+    badge_update_failed: "Update check failed",
+    badge_updated_to: "Updated to",
+    badge_break_wait: "Finish break before restarting",
   },
 };
 
@@ -122,6 +136,9 @@ const configPathEl = document.getElementById("config-path") as HTMLSpanElement;
 const displaysListEl = document.getElementById("displays-list") as HTMLDivElement;
 const saveMsgEl = document.getElementById("save-msg") as HTMLSpanElement;
 const testBreakBtn = document.getElementById("test-break-btn") as HTMLButtonElement;
+const updatePillEl = document.getElementById("update-pill") as HTMLButtonElement;
+const checkUpdateBtn = document.getElementById("check-update-btn") as HTMLButtonElement;
+const versionTagEl = document.getElementById("version-tag") as HTMLSpanElement;
 const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab"));
 const segButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".seg-btn"));
 const langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".lang-btn"));
@@ -186,18 +203,26 @@ function applyLanguage(lang: Language) {
     statusLine.textContent = formatStatus({ ...latestSnapshot, language: lang });
   }
   renderDisplays();
+  renderUpdateControls();
+}
+
+let activeTab: "rhythm" | "shield" = "rhythm";
+
+function selectTab(target: "rhythm" | "shield") {
+  activeTab = target;
+  for (const other of tabButtons) {
+    const isTarget = other.dataset.tab === target;
+    other.classList.toggle("active", isTarget);
+    other.setAttribute("aria-selected", String(isTarget));
+  }
+  document.getElementById("panel-rhythm")?.classList.toggle("active", target === "rhythm");
+  document.getElementById("panel-shield")?.classList.toggle("active", target === "shield");
 }
 
 for (const btn of tabButtons) {
   btn.addEventListener("click", () => {
-    const target = btn.dataset.tab;
-    for (const other of tabButtons) {
-      const isTarget = other === btn;
-      other.classList.toggle("active", isTarget);
-      other.setAttribute("aria-selected", String(isTarget));
-    }
-    document.getElementById("panel-rhythm")?.classList.toggle("active", target === "rhythm");
-    document.getElementById("panel-shield")?.classList.toggle("active", target === "shield");
+    const target = btn.dataset.tab === "shield" ? "shield" : "rhythm";
+    selectTab(target);
   });
 }
 
@@ -391,15 +416,228 @@ async function persistNow() {
 function scheduleAutoSave(delayMs = 360) {
   if (saveTimer !== null) {
     window.clearTimeout(saveTimer);
+    saveTimer = null;
   }
   if (delayMs === 0) {
     void persistNow();
     return;
   }
   saveTimer = window.setTimeout(() => {
+    saveTimer = null;
     void persistNow();
   }, delayMs);
 }
+
+async function flushPendingSave() {
+  if (saveTimer !== null) {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
+    await persistNow();
+  }
+}
+
+const SMART_AUTO_RESTART_WINDOW_MS = 8_000;
+const RECENT_INPUT_GUARD_MS = 2_000;
+
+let updateStatus: UpdateStatus = {
+  current: "0.3.0",
+  available: false,
+  state: "idle",
+  progress: 0,
+  can_apply: false,
+};
+let updateClickedAt: number | null = null;
+let lastInputAt = 0;
+let updateCommitting = false;
+let manualCheckPending = false;
+
+window.addEventListener(
+  "keydown",
+  () => {
+    lastInputAt = Date.now();
+  },
+  true,
+);
+
+function isRestartBlockedPhase(snap: UiSnapshot | null): boolean {
+  if (!snap) return false;
+  return (
+    snap.phase === "pre_break_cue" ||
+    snap.phase === "break_locked" ||
+    snap.phase === "break_skippable"
+  );
+}
+
+function renderUpdateControls() {
+  versionTagEl.textContent = `Lull ${updateStatus.current}`;
+
+  const effectiveState = updateCommitting ? "flushing" : updateStatus.state;
+  const pillVisible =
+    updateStatus.available ||
+    effectiveState === "downloading" ||
+    effectiveState === "verifying" ||
+    effectiveState === "ready_to_restart" ||
+    effectiveState === "flushing" ||
+    effectiveState === "installing";
+
+  checkUpdateBtn.hidden = pillVisible;
+  checkUpdateBtn.disabled = effectiveState === "checking";
+  checkUpdateBtn.textContent =
+    effectiveState === "checking" ? t("checking_updates") : t("check_updates");
+
+  updatePillEl.hidden = !pillVisible;
+  if (!pillVisible) return;
+
+  const busy =
+    effectiveState === "downloading" ||
+    effectiveState === "verifying" ||
+    effectiveState === "flushing" ||
+    effectiveState === "installing";
+  const en = selectedLanguage === "en";
+  const ver = updateStatus.latest ?? "";
+
+  let label: string;
+  let title: string;
+  switch (effectiveState) {
+    case "downloading": {
+      const pct = Math.max(0, Math.min(99, updateStatus.progress || 0));
+      label = `↓ ${pct}%`;
+      title = en ? `Downloading v${ver} (${pct}%)` : `正在下载 v${ver} (${pct}%)`;
+      break;
+    }
+    case "verifying":
+      label = "↓ 99%";
+      title = en ? `Verifying v${ver}…` : `正在校验 v${ver}…`;
+      break;
+    case "ready_to_restart":
+      label = `↻ ${ver}`;
+      title = en
+        ? `v${ver} ready — click to restart cleanly`
+        : `v${ver} 已就绪 · 点击平滑重启`;
+      break;
+    case "flushing":
+    case "installing":
+      label = "↻ …";
+      title = en ? `Restarting into v${ver}…` : `正在重启至 v${ver}…`;
+      break;
+    case "error":
+      label = `↑ ${ver} !`;
+      title = updateStatus.error
+        ? `${en ? "Update failed" : "更新失败"}: ${updateStatus.error}`
+        : en
+          ? "Update failed — click to retry"
+          : "更新失败 · 点击重试";
+      break;
+    default:
+      label = `↑ ${ver}`;
+      title = updateStatus.can_apply
+        ? en
+          ? `Update to v${ver} — click to download & restart`
+          : `发现新版本 v${ver} · 点击下载并重启`
+        : en
+          ? `v${ver} available — click to open GitHub release`
+          : `发现新版本 v${ver} · 点击打开 GitHub 发布页`;
+      break;
+  }
+
+  updatePillEl.textContent = label;
+  updatePillEl.title = title;
+  updatePillEl.setAttribute("aria-label", title);
+  updatePillEl.disabled = busy;
+  updatePillEl.className = [
+    "update-pill",
+    busy ? "update-pill--busy" : "",
+    effectiveState === "ready_to_restart" ? "update-pill--ready" : "",
+    effectiveState === "error" ? "update-pill--error" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+async function commitUpdateRestart() {
+  if (updateCommitting) return;
+  if (isRestartBlockedPhase(latestSnapshot)) {
+    flashBadge(t("badge_break_wait"));
+    return;
+  }
+  updateCommitting = true;
+  renderUpdateControls();
+  try {
+    await flushPendingSave();
+    await invoke("updater_commit_restart", {
+      appState: { activeTab },
+    });
+  } catch (err) {
+    updateCommitting = false;
+    renderUpdateControls();
+    flashBadge(String(err));
+  }
+}
+
+function handleUpdateStatus(next: UpdateStatus) {
+  updateStatus = next;
+  renderUpdateControls();
+
+  if (manualCheckPending && next.state !== "checking") {
+    manualCheckPending = false;
+    if (next.error) {
+      flashBadge(t("badge_update_failed"));
+    } else if (!next.available && next.state === "idle") {
+      flashBadge(t("badge_up_to_date"));
+    }
+  }
+
+  if (next.state === "ready_to_restart" && !updateCommitting) {
+    const withinWindow =
+      updateClickedAt !== null && Date.now() - updateClickedAt <= SMART_AUTO_RESTART_WINDOW_MS;
+    const recentlyTyped = Date.now() - lastInputAt < RECENT_INPUT_GUARD_MS;
+    if (withinWindow && !recentlyTyped && !isRestartBlockedPhase(latestSnapshot)) {
+      updateClickedAt = null;
+      void commitUpdateRestart();
+    }
+  }
+}
+
+updatePillEl.addEventListener("click", () => {
+  if (
+    updateCommitting ||
+    updateStatus.state === "downloading" ||
+    updateStatus.state === "verifying" ||
+    updateStatus.state === "installing"
+  ) {
+    return;
+  }
+  if (updateStatus.state === "ready_to_restart") {
+    void commitUpdateRestart();
+    return;
+  }
+  if (!updateStatus.available) return;
+  if (!updateStatus.can_apply) {
+    void invoke("updater_open_release_url").catch((err) => flashBadge(String(err)));
+    return;
+  }
+  updateClickedAt = Date.now();
+  void invoke<UpdateStatus>("updater_download_update")
+    .then(handleUpdateStatus)
+    .catch((err) => {
+      updateClickedAt = null;
+      flashBadge(String(err));
+    });
+});
+
+checkUpdateBtn.addEventListener("click", () => {
+  if (updateStatus.state === "checking") return;
+  manualCheckPending = true;
+  updateStatus = { ...updateStatus, state: "checking" };
+  renderUpdateControls();
+  void invoke<UpdateStatus>("updater_check_now")
+    .then(handleUpdateStatus)
+    .catch(() => {
+      manualCheckPending = false;
+      flashBadge(t("badge_update_failed"));
+      renderUpdateControls();
+    });
+});
 
 for (const el of Array.from(document.querySelectorAll<HTMLInputElement>("input[type='number']"))) {
   el.addEventListener("change", () => scheduleAutoSave(0));
@@ -422,9 +660,28 @@ void listen<UiSnapshot>("lull://snapshot", (ev) => {
   statusLine.textContent = formatStatus(ev.payload);
 });
 
+void listen<UpdateStatus>("updater-status", (ev) => {
+  handleUpdateStatus(ev.payload);
+});
+
 void invoke<SettingsPayload>("get_settings_payload").then((payload) => {
   currentDisplays = payload.displays;
   latestSnapshot = payload.snapshot;
   configPathEl.textContent = payload.config_path;
   populateForm(payload.config);
+
+  void invoke<UpdateStatus>("updater_get_status")
+    .then(handleUpdateStatus)
+    .catch(() => {});
+
+  void invoke<UpdateHandoffPayload | null>("updater_take_handoff")
+    .then((handoff) => {
+      if (!handoff) return;
+      const tab = handoff.app_state?.activeTab;
+      if (tab === "shield" || tab === "rhythm") {
+        selectTab(tab);
+      }
+      flashBadge(`${t("badge_updated_to")} v${handoff.to_version}`);
+    })
+    .catch(() => {});
 });

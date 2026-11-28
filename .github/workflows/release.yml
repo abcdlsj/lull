@@ -49,7 +49,7 @@ jobs:
           APPLE_SIGNING_IDENTITY: "-"
         run: pnpm tauri build --config apps/daemon/src-tauri/tauri.conf.json --bundles app,dmg
 
-      - name: Package release artifacts & checksums
+      - name: Package release artifacts
         run: |
           TAG="${{ github.event.inputs.tag || github.ref_name }}"
           mkdir -p release-assets
@@ -61,6 +61,26 @@ jobs:
               cp "$dmg" "release-assets/Lull-${TAG}-aarch64.dmg"
             fi
           done
+
+      - name: Generate signed update manifest (latest.json)
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          python3 scripts/generate-update-manifest.py \
+            --app lull \
+            --repo "${{ github.repository }}" \
+            --tag "${TAG}" \
+            --version "${VERSION}" \
+            --bundle-id dev.abcdlsj.lull \
+            --bundle-name Lull.app \
+            --min-os 13.0 \
+            --out-dir release-assets \
+            --asset "darwin-aarch64=release-assets/Lull-${TAG}-aarch64.app.zip"
+
+      - name: Generate SHA256SUMS
+        run: |
           (cd release-assets && shasum -a 256 * > SHA256SUMS.txt)
           ls -lh release-assets
 

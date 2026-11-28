@@ -13,18 +13,26 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 anyhow.workspace = true
+base64.workspace = true
+dirs.workspace = true
+ed25519-dalek.workspace = true
 lull-core.workspace = true
 lull-platform-api.workspace = true
 notify.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
+ureq.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 lull-platform-macos.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
 lull-platform-windows.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

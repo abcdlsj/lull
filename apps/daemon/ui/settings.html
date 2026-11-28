@@ -257,7 +257,23 @@
 
       <footer class="footer">
         <span class="config-path" id="config-path">~/.config/lull/config.toml</span>
-        <span class="version-tag">Lull 0.3.0</span>
+        <div class="footer-right">
+          <button
+            id="update-pill"
+            class="update-pill"
+            type="button"
+            hidden
+          ></button>
+          <button
+            id="check-update-btn"
+            class="footer-link"
+            type="button"
+            data-i18n="check_updates"
+          >
+            检查更新
+          </button>
+          <span class="version-tag" id="version-tag">Lull 0.3.0</span>
+        </div>
       </footer>
     </div>
     <script type="module" src="./settings.ts"></script>

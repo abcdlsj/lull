@@ -1,4 +1,5 @@
 mod tray;
+mod updater;
 mod windows;
 
 use lull_core::{BreakKind, Command, Config, FsmEngine, Phase, RuntimeState, UiSnapshot};
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, RunEvent};
+use updater::{UpdateHandoffPayload, UpdateManager, UpdatePhase, UpdateStatus};
 
 #[cfg(target_os = "macos")]
 type PlatformImpl = lull_platform_macos::MacOsPlatform;
@@ -24,6 +26,7 @@ pub struct DaemonState {
     pub started_at: Instant,
     pub fsm: Mutex<FsmEngine>,
     pub platform: Arc<PlatformImpl>,
+    pub updater: Arc<UpdateManager>,
     pub config_path: PathBuf,
     pub runtime_state_path: PathBuf,
     pub overlay_gen: AtomicU64,
@@ -235,6 +238,132 @@ fn untrust_display(
     Ok(cfg)
 }
 
+/// Called by `UpdateManager` on every state change (100% Rust, zero WebViews needed).
+pub(crate) fn on_updater_status_changed(app: &AppHandle, status: &UpdateStatus) {
+    let state = app.state::<DaemonState>();
+    let snap = state.snapshot();
+    tray::sync_tray(app, &snap);
+
+    if status.state == UpdatePhase::ReadyToRestart
+        && state.updater.consume_tray_auto_restart_intent()
+    {
+        if updater::is_restart_blocked_phase(snap.phase) {
+            tracing::info!(
+                phase = ?snap.phase,
+                "update staged; deferring auto-restart during active break"
+            );
+            return;
+        }
+        if let Err(err) = perform_commit_restart(app, None) {
+            tracing::warn!(error = %err, "auto-restart after tray download failed");
+        }
+    }
+}
+
+/// Persists runtime state + focus countdown + settings window state, spawns the detached
+/// atomic swap helper, and exits cleanly. Enforces the break-lock safety guard.
+pub(crate) fn perform_commit_restart(
+    app: &AppHandle,
+    extra_app_state: Option<serde_json::Value>,
+) -> Result<(), String> {
+    let state = app.state::<DaemonState>();
+
+    // Break-Lock Safety Guard: never restart during PreBreakCue / BreakLocked / BreakSkippable.
+    let (runtime_snapshot, focus_active_ms, focus_target_interval_ms, focus_defers_used) = {
+        let fsm = state.fsm.lock();
+        let phase = fsm.phase();
+        if updater::is_restart_blocked_phase(phase) {
+            return Err("Cannot restart during an active eye-care break".to_string());
+        }
+        let (active_ms, target_ms, defers) = fsm.focus_progress();
+        (fsm.runtime_state().clone(), active_ms, target_ms, defers)
+    };
+
+    // Immediately persist RuntimeState so streak counters survive cleanly.
+    let _ = runtime_snapshot.save_to(&state.runtime_state_path);
+
+    // Drop config watcher cleanly before exiting.
+    state._config_watcher.lock().take();
+
+    let settings_open = app.get_webview_window(windows::SETTINGS_LABEL).is_some();
+    let window_geom = if settings_open {
+        updater::capture_settings_window_geometry(app)
+    } else {
+        None
+    };
+
+    let mut merged = match extra_app_state {
+        Some(serde_json::Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    merged.insert("settings_open".to_string(), serde_json::json!(settings_open));
+    merged.insert(
+        "focus_active_ms".to_string(),
+        serde_json::json!(focus_active_ms),
+    );
+    merged.insert(
+        "focus_target_interval_ms".to_string(),
+        serde_json::json!(focus_target_interval_ms),
+    );
+    merged.insert(
+        "focus_defers_used".to_string(),
+        serde_json::json!(focus_defers_used),
+    );
+
+    state
+        .updater
+        .commit_restart(app, serde_json::Value::Object(merged), window_geom)?;
+
+    windows::destroy_all_ephemeral_windows(app);
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn updater_get_status(state: tauri::State<'_, DaemonState>) -> UpdateStatus {
+    state.updater.status()
+}
+
+#[tauri::command]
+async fn updater_check_now(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+) -> Result<UpdateStatus, String> {
+    let mgr = Arc::clone(&state.updater);
+    tauri::async_runtime::spawn_blocking(move || mgr.check_manual(&app))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn updater_download_update(
+    app: AppHandle,
+    state: tauri::State<'_, DaemonState>,
+) -> Result<UpdateStatus, String> {
+    state.updater.start_download(app)
+}
+
+#[tauri::command]
+async fn updater_commit_restart(
+    app: AppHandle,
+    app_state: Option<serde_json::Value>,
+) -> Result<(), String> {
+    let app_clone = app.clone();
+    tauri::async_runtime::spawn_blocking(move || perform_commit_restart(&app_clone, app_state))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn updater_take_handoff(state: tauri::State<'_, DaemonState>) -> Option<UpdateHandoffPayload> {
+    state.updater.take_startup_handoff()
+}
+
+#[tauri::command]
+fn updater_open_release_url(state: tauri::State<'_, DaemonState>) -> Result<(), String> {
+    state.updater.open_release_url()
+}
+
 fn start_config_watcher(app: AppHandle, config_path: PathBuf) -> Option<RecommendedWatcher> {
     let watch_dir = config_path.parent()?.to_path_buf();
     let target_name = config_path.file_name()?.to_os_string();
@@ -337,6 +466,42 @@ pub fn run() {
     let config = Config::load_or_create(&config_path).unwrap_or_default();
     let runtime_state = RuntimeState::load_or_default(&runtime_state_path);
 
+    let app_data_dir = dirs::data_local_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("dev.abcdlsj.lull");
+    let app_cache_dir = dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("dev.abcdlsj.lull");
+    let updater = Arc::new(UpdateManager::new(
+        env!("CARGO_PKG_VERSION"),
+        app_data_dir,
+        app_cache_dir,
+    ));
+
+    let mut fsm_engine = FsmEngine::new(config, runtime_state);
+    let startup_handoff = updater.peek_startup_handoff();
+    if let Some(ref handoff) = startup_handoff {
+        if let (Some(active_ms), Some(target_ms)) = (
+            handoff.app_state.get("focus_active_ms").and_then(|v| v.as_u64()),
+            handoff
+                .app_state
+                .get("focus_target_interval_ms")
+                .and_then(|v| v.as_u64()),
+        ) {
+            let defers = handoff
+                .app_state
+                .get("focus_defers_used")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(0) as u32;
+            fsm_engine.restore_focus_progress(active_ms, target_ms, defers);
+        }
+    }
+    let restore_settings_open = startup_handoff
+        .as_ref()
+        .and_then(|h| h.app_state.get("settings_open").and_then(|v| v.as_bool()))
+        .unwrap_or(false);
+    let restore_settings_geom = startup_handoff.and_then(|h| h.window);
+
     let (event_tx, event_rx) = mpsc::channel::<PlatformEvent>();
 
     #[cfg(target_os = "macos")]
@@ -349,8 +514,9 @@ pub fn run() {
 
     let daemon_state = DaemonState {
         started_at: Instant::now(),
-        fsm: Mutex::new(FsmEngine::new(config, runtime_state)),
+        fsm: Mutex::new(fsm_engine),
         platform,
+        updater: Arc::clone(&updater),
         config_path: config_path.clone(),
         runtime_state_path,
         overlay_gen: AtomicU64::new(0),
@@ -374,6 +540,12 @@ pub fn run() {
             save_config,
             trust_display,
             untrust_display,
+            updater_get_status,
+            updater_check_now,
+            updater_download_update,
+            updater_commit_restart,
+            updater_take_handoff,
+            updater_open_release_url,
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]
@@ -384,6 +556,16 @@ pub fn run() {
 
             let watcher = start_config_watcher(handle.clone(), config_path.clone());
             *handle.state::<DaemonState>()._config_watcher.lock() = watcher;
+
+            let state = handle.state::<DaemonState>();
+            state.updater.start_background(handle.clone());
+
+            if restore_settings_open {
+                windows::open_settings_window_with_geometry(&handle, restore_settings_geom);
+            } else {
+                // Consume unused startup handoff so opening Settings much later stays clean.
+                let _ = state.updater.take_startup_handoff();
+            }
 
             start_scheduler_loop(handle, event_rx);
             Ok(())

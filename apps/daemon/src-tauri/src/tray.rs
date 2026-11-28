@@ -1,3 +1,4 @@
+use crate::updater::{is_restart_blocked_phase, UpdatePhase, UpdateStatus};
 use crate::DaemonState;
 use lull_core::{BreakKind, Language, Phase, UiSnapshot};
 use lull_platform_api::DisplayProbe;
@@ -16,6 +17,7 @@ const ID_PAUSE_1H: &str = "pause_1h";
 const ID_PAUSE_UNTIL_UNPLUG: &str = "pause_until_unplug";
 const ID_RESUME: &str = "resume";
 const ID_TRUST_DISPLAY: &str = "trust_display";
+const ID_UPDATE: &str = "update";
 const ID_SETTINGS: &str = "settings";
 const ID_QUIT: &str = "quit";
 
@@ -58,8 +60,10 @@ pub fn sync_tray(app: &AppHandle, snap: &UiSnapshot) {
 
     let untrusted = find_first_untrusted_external(&state);
     let status_text = format_status_line(snap);
+    let upd = state.updater.status();
+    let restart_blocked = is_restart_blocked_phase(snap.phase);
     let signature = format!(
-        "{:?}|{}|{}|{}|{}",
+        "{:?}|{}|{}|{}|{}|{:?}|{}|{}|{}|{}",
         snap.language,
         is_suppressed,
         status_text,
@@ -67,7 +71,12 @@ pub fn sync_tray(app: &AppHandle, snap: &UiSnapshot) {
         untrusted
             .as_ref()
             .map(|(id, _)| id.as_str())
-            .unwrap_or("none")
+            .unwrap_or("none"),
+        upd.state,
+        upd.available,
+        upd.latest.as_deref().unwrap_or(""),
+        upd.progress,
+        restart_blocked
     );
 
     {
@@ -262,16 +271,95 @@ fn build_menu(app: &AppHandle, snap: &UiSnapshot) -> tauri::Result<Menu<tauri::W
     let quit_item =
         MenuItemBuilder::with_id(ID_QUIT, if en { "Quit Lull" } else { "退出 Lull" }).build(app)?;
 
-    MenuBuilder::new(app)
+    let upd = state.updater.status();
+    let restart_blocked = is_restart_blocked_phase(snap.phase);
+    let update_item = match format_update_menu_item(&upd, en, restart_blocked) {
+        Some((label, enabled)) => Some(
+            MenuItemBuilder::with_id(ID_UPDATE, label)
+                .enabled(enabled)
+                .build(app)?,
+        ),
+        None => None,
+    };
+
+    let mut builder = MenuBuilder::new(app)
         .item(&status_item)
         .separator()
         .item(&break_now_item)
         .item(&pause_submenu)
         .item(&trust_item)
-        .separator()
-        .item(&settings_item)
-        .item(&quit_item)
-        .build()
+        .separator();
+    if let Some(ref item) = update_item {
+        builder = builder.item(item);
+    }
+    builder.item(&settings_item).item(&quit_item).build()
+}
+
+pub(crate) fn format_update_menu_item(
+    status: &UpdateStatus,
+    en: bool,
+    restart_blocked: bool,
+) -> Option<(String, bool)> {
+    let ver = status.latest.as_deref()?;
+    match status.state {
+        UpdatePhase::Idle | UpdatePhase::Checking => None,
+        UpdatePhase::Available => Some((
+            if en {
+                format!("Update to v{ver}")
+            } else {
+                format!("更新至 v{ver}")
+            },
+            true,
+        )),
+        UpdatePhase::Downloading => {
+            let pct = status.progress.min(99);
+            Some((
+                if en {
+                    format!("Downloading v{ver} ({pct}%)…")
+                } else {
+                    format!("正在下载 v{ver} ({pct}%)…")
+                },
+                false,
+            ))
+        }
+        UpdatePhase::Verifying => Some((
+            if en {
+                format!("Verifying v{ver}…")
+            } else {
+                format!("正在校验 v{ver}…")
+            },
+            false,
+        )),
+        UpdatePhase::ReadyToRestart => Some((
+            if en {
+                format!("Restart to v{ver}")
+            } else {
+                format!("重启以应用 v{ver}")
+            },
+            !restart_blocked,
+        )),
+        UpdatePhase::Flushing | UpdatePhase::Installing => Some((
+            if en {
+                format!("Restarting to v{ver}…")
+            } else {
+                format!("正在重启至 v{ver}…")
+            },
+            false,
+        )),
+        UpdatePhase::Error => {
+            if !status.available {
+                return None;
+            }
+            Some((
+                if en {
+                    format!("Retry update v{ver}")
+                } else {
+                    format!("重试更新 v{ver}")
+                },
+                true,
+            ))
+        }
+    }
 }
 
 fn handle_menu_action(app: &AppHandle, id: &str) {
@@ -320,6 +408,38 @@ fn handle_menu_action(app: &AppHandle, id: &str) {
                 sync_tray(app, &snap);
             }
         }
+        ID_UPDATE => {
+            let upd = state.updater.status();
+            match upd.state {
+                UpdatePhase::Available | UpdatePhase::Error if upd.available => {
+                    if upd.can_apply {
+                        state.updater.mark_tray_download_click();
+                        if let Err(err) = state.updater.start_download(app.clone()) {
+                            tracing::warn!(error = %err, "failed to start update download from tray");
+                        }
+                    } else if let Err(err) = state.updater.open_release_url() {
+                        tracing::warn!(error = %err, "failed to open release URL from tray");
+                    }
+                }
+                UpdatePhase::ReadyToRestart => {
+                    let phase = state.fsm.lock().phase();
+                    if is_restart_blocked_phase(phase) {
+                        tracing::info!(?phase, "deferring tray update restart during active break");
+                        return;
+                    }
+                    let app_clone = app.clone();
+                    std::thread::Builder::new()
+                        .name("lull-updater-restart".to_string())
+                        .spawn(move || {
+                            if let Err(err) = crate::perform_commit_restart(&app_clone, None) {
+                                tracing::warn!(error = %err, "failed to commit update restart from tray");
+                            }
+                        })
+                        .ok();
+                }
+                _ => {}
+            }
+        }
         ID_SETTINGS => {
             crate::windows::open_settings_window(app);
         }
@@ -328,5 +448,85 @@ fn handle_menu_action(app: &AppHandle, id: &str) {
             app.exit(0);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_status(state: UpdatePhase, latest: Option<&str>, progress: u8) -> UpdateStatus {
+        UpdateStatus {
+            current: "0.3.0".to_string(),
+            latest: latest.map(|s| s.to_string()),
+            available: latest.is_some() && !matches!(state, UpdatePhase::Idle),
+            state,
+            progress,
+            can_apply: true,
+            release_url: None,
+            notes: None,
+            error: None,
+        }
+    }
+
+    #[test]
+    fn tray_update_item_hidden_when_idle_and_formatted_when_active() {
+        assert_eq!(
+            format_update_menu_item(&sample_status(UpdatePhase::Idle, None, 0), true, false),
+            None
+        );
+        assert_eq!(
+            format_update_menu_item(&sample_status(UpdatePhase::Checking, None, 0), true, false),
+            None
+        );
+        assert_eq!(
+            format_update_menu_item(
+                &sample_status(UpdatePhase::Available, Some("0.3.1"), 0),
+                true,
+                false
+            ),
+            Some(("Update to v0.3.1".to_string(), true))
+        );
+        assert_eq!(
+            format_update_menu_item(
+                &sample_status(UpdatePhase::Downloading, Some("0.3.1"), 42),
+                true,
+                false
+            ),
+            Some(("Downloading v0.3.1 (42%)…".to_string(), false))
+        );
+        assert_eq!(
+            format_update_menu_item(
+                &sample_status(UpdatePhase::Verifying, Some("0.3.1"), 100),
+                true,
+                false
+            ),
+            Some(("Verifying v0.3.1…".to_string(), false))
+        );
+        assert_eq!(
+            format_update_menu_item(
+                &sample_status(UpdatePhase::ReadyToRestart, Some("0.3.1"), 100),
+                true,
+                false
+            ),
+            Some(("Restart to v0.3.1".to_string(), true))
+        );
+        // Break-lock guard disables the restart menu item during an active break.
+        assert_eq!(
+            format_update_menu_item(
+                &sample_status(UpdatePhase::ReadyToRestart, Some("0.3.1"), 100),
+                true,
+                true
+            ),
+            Some(("Restart to v0.3.1".to_string(), false))
+        );
+        assert_eq!(
+            format_update_menu_item(
+                &sample_status(UpdatePhase::Error, Some("0.3.1"), 0),
+                true,
+                false
+            ),
+            Some(("Retry update v0.3.1".to_string(), true))
+        );
     }
 }

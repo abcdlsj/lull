@@ -411,6 +411,15 @@ pub fn sync_settings_theme(app: &AppHandle, appearance: lull_core::Appearance) {
 /// Opens the declarative Settings window on-demand and activates the app so it always
 /// rises above fullscreen or active foreground apps.
 pub fn open_settings_window(app: &AppHandle) {
+    open_settings_window_with_geometry(app, None);
+}
+
+/// Opens the declarative Settings window on-demand, optionally restoring exact
+/// window geometry captured during a seamless auto-update handoff.
+pub fn open_settings_window_with_geometry(
+    app: &AppHandle,
+    geometry: Option<crate::updater::WindowGeometry>,
+) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
         let appearance = app_clone.state::<DaemonState>().fsm.lock().config().appearance;
@@ -437,9 +446,16 @@ pub fn open_settings_window(app: &AppHandle) {
         .inner_size(640.0, 654.0)
         .min_inner_size(580.0, 560.0)
         .resizable(true)
-        .center()
         .theme(tauri_theme(appearance))
         .visible(true);
+
+        if let Some(geom) = geometry.as_ref() {
+            builder = builder
+                .inner_size(f64::from(geom.width.max(580)), f64::from(geom.height.max(560)))
+                .position(f64::from(geom.x), f64::from(geom.y));
+        } else {
+            builder = builder.center();
+        }
 
         #[cfg(target_os = "macos")]
         {
@@ -450,6 +466,14 @@ pub fn open_settings_window(app: &AppHandle) {
 
         match builder.build() {
             Ok(win) => {
+                if let Some(geom) = geometry.as_ref() {
+                    if geom.maximized {
+                        let _ = win.maximize();
+                    }
+                    if geom.fullscreen {
+                        let _ = win.set_fullscreen(true);
+                    }
+                }
                 let _ = win.show();
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {

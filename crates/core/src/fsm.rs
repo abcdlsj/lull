@@ -191,6 +191,28 @@ impl FsmEngine {
         &self.runtime
     }
 
+    /// Captures exact in-cycle focus countdown progress for seamless auto-update handoff.
+    pub fn focus_progress(&self) -> (u64, u64, u32) {
+        (self.active_ms, self.target_interval_ms, self.defers_used)
+    }
+
+    /// Restores exact in-cycle focus countdown progress from a short-lived update handoff.
+    pub fn restore_focus_progress(
+        &mut self,
+        active_ms: u64,
+        target_interval_ms: u64,
+        defers_used: u32,
+    ) {
+        let base_ms = u64::from(self.config.schedule.micro_interval_sec) * 1000;
+        let max_defer_bonus_ms = u64::from(self.config.anti_habit.max_defer_count)
+            * u64::from(PRE_BREAK_DEFER_SEC)
+            * 1000;
+        let max_interval_ms = base_ms.saturating_add(max_defer_bonus_ms).max(60_000);
+        self.target_interval_ms = target_interval_ms.clamp(60_000, max_interval_ms);
+        self.active_ms = active_ms.min(self.target_interval_ms);
+        self.defers_used = defers_used.min(self.config.anti_habit.max_defer_count);
+    }
+
     pub fn update_config(&mut self, config: Config) {
         let config = config.sanitized();
         let old_default_ms = u64::from(self.config.schedule.micro_interval_sec) * 1000;
@@ -1298,5 +1320,28 @@ unlock_mode = "hold_esc"
                 reason: DismissReason::Suppressed
             }
         )));
+    }
+
+    #[test]
+    fn focus_progress_roundtrip_and_clamping() {
+        let mut fsm = FsmEngine::new(fast_config(), RuntimeState::default());
+        let sig = active_signals();
+        fsm.tick(0, &sig);
+        let (t, _) = step_seconds(&mut fsm, 0, 25, &sig);
+        let (active_ms, target_ms, defers_used) = fsm.focus_progress();
+        assert_eq!(active_ms, 25_000);
+        assert_eq!(target_ms, 60_000);
+        assert_eq!(defers_used, 0);
+
+        let mut restored = FsmEngine::new(fast_config(), RuntimeState::default());
+        restored.restore_focus_progress(active_ms, target_ms, defers_used);
+        assert_eq!(restored.focus_progress(), (25_000, 60_000, 0));
+        assert_eq!(restored.snapshot(t).next_break_in_sec, 35);
+
+        // Out-of-bounds values are clamped safely.
+        restored.restore_focus_progress(99_999_999, 99_999_999, 99);
+        let (clamped_active, clamped_target, clamped_defers) = restored.focus_progress();
+        assert!(clamped_active <= clamped_target);
+        assert_eq!(clamped_defers, fast_config().anti_habit.max_defer_count);
     }
 }
