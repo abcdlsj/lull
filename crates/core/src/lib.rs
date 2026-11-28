@@ -4,7 +4,8 @@ pub mod fsm;
 pub mod signals;
 
 pub use config::{
-    AntiHabitConfig, Config, Language, RuntimeState, ScheduleConfig, SuppressionConfig, UnlockMode,
+    AntiHabitConfig, Appearance, Config, Language, RuntimeState, ScheduleConfig, SuppressionConfig,
+    UnlockMode,
 };
 pub use friction::{FrictionParams, RandomKeyChallenge, UnlockChallenge};
 pub use fsm::{BreakKind, Command, DismissReason, FsmEngine, Phase, UiSnapshot};

@@ -1,6 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Config, DisplayInfo, Language, SettingsPayload, UiSnapshot, UnlockMode } from "./types";
+import type {
+  Appearance,
+  Config,
+  DisplayInfo,
+  Language,
+  SettingsPayload,
+  UiSnapshot,
+  UnlockMode,
+} from "./types";
 
 const I18N: Record<Language, Record<string, string>> = {
   zh: {
@@ -25,6 +33,10 @@ const I18N: Record<Language, Record<string, string>> = {
     pre_cue_title: "前置预告",
     defer_and_typing_title: "顺延与打字缓冲",
     defer_and_typing_hint: "⌘. +2m 次数 / 高频输入上限",
+    appearance_title: "外观主题",
+    theme_system: "跟随系统",
+    theme_light: "浅色",
+    theme_dark: "深色",
     lang_title: "界面语言",
     group_shield: "自动静默",
     mic_cam_title: "麦克风与摄像头",
@@ -73,6 +85,10 @@ const I18N: Record<Language, Record<string, string>> = {
     pre_cue_title: "Pre-Break Cue",
     defer_and_typing_title: "Defer & Typing Grace",
     defer_and_typing_hint: "⌘. +2m limit / burst wait",
+    appearance_title: "Appearance",
+    theme_system: "System",
+    theme_light: "Light",
+    theme_dark: "Dark",
     lang_title: "Language",
     group_shield: "Automatic Silence",
     mic_cam_title: "Mic & Camera",
@@ -109,6 +125,8 @@ const testBreakBtn = document.getElementById("test-break-btn") as HTMLButtonElem
 const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab"));
 const segButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".seg-btn"));
 const langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".lang-btn"));
+const themeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".theme-btn"));
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 const num = (id: string) => document.getElementById(id) as HTMLInputElement;
 const chk = (id: string) => document.getElementById(id) as HTMLInputElement;
@@ -118,9 +136,35 @@ let currentConfig: Config | null = null;
 let currentDisplays: DisplayInfo[] = [];
 let latestSnapshot: UiSnapshot | null = null;
 let selectedLanguage: Language = "zh";
+let selectedAppearance: Appearance = "system";
 let selectedUnlockMode: UnlockMode = "random_keys";
 let saveTimer: number | null = null;
 let badgeTimer: number | null = null;
+
+function applyAppearance(appearance: Appearance) {
+  selectedAppearance = appearance;
+  const resolved =
+    appearance === "system" ? (darkQuery.matches ? "dark" : "light") : appearance;
+  document.documentElement.dataset.resolvedTheme = resolved;
+  for (const btn of themeButtons) {
+    btn.classList.toggle("active", btn.dataset.appearance === appearance);
+  }
+}
+
+darkQuery.addEventListener("change", () => {
+  if (selectedAppearance === "system") {
+    applyAppearance("system");
+  }
+});
+
+for (const btn of themeButtons) {
+  btn.addEventListener("click", () => {
+    const mode = btn.dataset.appearance as Appearance;
+    if (mode === selectedAppearance) return;
+    applyAppearance(mode);
+    scheduleAutoSave(0);
+  });
+}
 
 function t(key: string): string {
   return I18N[selectedLanguage][key] ?? key;
@@ -233,6 +277,7 @@ function populateForm(cfg: Config) {
   num("post_meeting_grace_sec").value = String(cfg.suppression.post_meeting_grace_sec);
   txt("presentation_apps").value = cfg.suppression.presentation_apps.join("\n");
 
+  applyAppearance(cfg.appearance);
   applyLanguage(cfg.language);
 }
 
@@ -307,6 +352,7 @@ async function persistNow() {
 
   const next: Config = {
     language: selectedLanguage,
+    appearance: selectedAppearance,
     schedule: {
       micro_interval_sec: Math.max(1, readNum("micro_interval_min", 20)) * 60,
       micro_duration_sec: readNum("micro_duration_sec", 20),

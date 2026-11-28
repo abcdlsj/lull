@@ -18,6 +18,20 @@ impl Default for Language {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self::System
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UnlockMode {
     RandomKeys,
     HoldEsc,
@@ -108,6 +122,7 @@ impl Default for SuppressionConfig {
 #[serde(default)]
 pub struct Config {
     pub language: Language,
+    pub appearance: Appearance,
     pub schedule: ScheduleConfig,
     pub anti_habit: AntiHabitConfig,
     pub suppression: SuppressionConfig,

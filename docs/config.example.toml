@@ -2,6 +2,7 @@
 # Changes are hot-reloaded automatically on save.
 
 language = "zh"                 # UI language: "zh" or "en"
+appearance = "system"           # Settings/HUD appearance: "system", "light", or "dark"
 
 [schedule]
 micro_interval_sec = 1200       # Trigger a micro-break every 20 minutes of active viewing

@@ -1,5 +1,7 @@
 export type Language = "zh" | "en";
 
+export type Appearance = "system" | "light" | "dark";
+
 export type BreakKind = "micro" | "long";
 
 export type Phase =
@@ -30,6 +32,7 @@ export interface SuppressionReason {
 
 export interface UiSnapshot {
   language: Language;
+  appearance: Appearance;
   phase: Phase;
   break_kind: BreakKind;
   break_seq: number;
@@ -71,6 +74,7 @@ export interface DisplayInfo {
 
 export interface Config {
   language: Language;
+  appearance: Appearance;
   schedule: {
     micro_interval_sec: number;
     micro_duration_sec: number;

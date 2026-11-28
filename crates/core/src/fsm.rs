@@ -1,4 +1,4 @@
-use crate::config::{Config, Language, RuntimeState};
+use crate::config::{Appearance, Config, Language, RuntimeState};
 use crate::friction::{FrictionParams, KeySubmitOutcome, RandomKeyChallenge, UnlockChallenge};
 use crate::signals::{SignalSnapshot, SuppressionReason, SuppressionTracker};
 use serde::{Deserialize, Serialize};
@@ -78,6 +78,7 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiSnapshot {
     pub language: Language,
+    pub appearance: Appearance,
     pub phase: Phase,
     pub break_kind: BreakKind,
     /// Monotonic counter incremented on every break entry so multi-display themes stay in sync.
@@ -782,6 +783,7 @@ impl FsmEngine {
 
         UiSnapshot {
             language: self.config.language,
+            appearance: self.config.appearance,
             phase: self.phase,
             break_kind: self.pending_kind,
             break_seq: self.break_seq,
@@ -1166,9 +1168,12 @@ unlock_mode = "hold_esc"
         let reparsed = Config::from_toml_str(&serialized).unwrap();
         assert_eq!(cfg, reparsed);
         assert_eq!(cfg.language, Language::Zh);
+        assert_eq!(cfg.appearance, Appearance::System);
 
-        let en_cfg = Config::from_toml_str("language = \"en\"\n").unwrap();
+        let en_cfg =
+            Config::from_toml_str("language = \"en\"\nappearance = \"dark\"\n").unwrap();
         assert_eq!(en_cfg.language, Language::En);
+        assert_eq!(en_cfg.appearance, Appearance::Dark);
     }
 
     #[test]

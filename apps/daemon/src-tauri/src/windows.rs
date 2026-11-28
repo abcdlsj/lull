@@ -390,12 +390,32 @@ pub fn refresh_overlay_bounds(app: &AppHandle, displays: &[DisplayInfo]) {
     });
 }
 
+fn tauri_theme(appearance: lull_core::Appearance) -> Option<tauri::Theme> {
+    match appearance {
+        lull_core::Appearance::System => None,
+        lull_core::Appearance::Light => Some(tauri::Theme::Light),
+        lull_core::Appearance::Dark => Some(tauri::Theme::Dark),
+    }
+}
+
+/// Applies the configured Light / Dark / System window theme to the open Settings window.
+pub fn sync_settings_theme(app: &AppHandle, appearance: lull_core::Appearance) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = app_clone.get_webview_window(SETTINGS_LABEL) {
+            let _ = win.set_theme(tauri_theme(appearance));
+        }
+    });
+}
+
 /// Opens the declarative Settings window on-demand and activates the app so it always
 /// rises above fullscreen or active foreground apps.
 pub fn open_settings_window(app: &AppHandle) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
+        let appearance = app_clone.state::<DaemonState>().fsm.lock().config().appearance;
         if let Some(win) = app_clone.get_webview_window(SETTINGS_LABEL) {
+            let _ = win.set_theme(tauri_theme(appearance));
             let _ = win.show();
             let _ = win.unminimize();
             #[cfg(target_os = "macos")]
@@ -418,6 +438,7 @@ pub fn open_settings_window(app: &AppHandle) {
         .min_inner_size(580.0, 560.0)
         .resizable(true)
         .center()
+        .theme(tauri_theme(appearance))
         .visible(true);
 
         #[cfg(target_os = "macos")]

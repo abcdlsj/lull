@@ -108,7 +108,7 @@ if (isSecondary) {
   veilEl.classList.add("secondary");
 }
 
-const APERTURE_CIRCUMFERENCE = 2 * Math.PI * 46;
+const APERTURE_CIRCUMFERENCE = 2 * Math.PI * 62;
 ringProgressEl.style.strokeDasharray = APERTURE_CIRCUMFERENCE.toFixed(2);
 ringProgressEl.style.strokeDashoffset = APERTURE_CIRCUMFERENCE.toFixed(2);
 

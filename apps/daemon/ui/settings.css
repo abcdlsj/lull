@@ -1,15 +1,41 @@
 :root {
-  --bg: #111214;
-  --surface: rgba(255, 255, 255, 0.028);
-  --field-bg: rgba(0, 0, 0, 0.28);
-  --border: rgba(255, 255, 255, 0.075);
-  --divider: rgba(255, 255, 255, 0.055);
-  --rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
-  --text-primary: #f1eee8;
-  --text-secondary: #8c8982;
-  --text-tertiary: #5d5b56;
-  --silver: #ece8e0;
-  --silver-soft: rgba(236, 232, 224, 0.12);
+  /* Deep true gallery obsidian black (Dark mode) */
+  --bg: #08080a;
+  --surface: #0f0f12;
+  --field-bg: #121215;
+  --border: rgba(255, 255, 255, 0.085);
+  --divider: rgba(255, 255, 255, 0.06);
+  --rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
+  --text-primary: #f5f4f0;
+  --text-secondary: #8a8882;
+  --text-tertiary: #595753;
+  --accent-solid: #f2f0ea;
+  --accent-ink: #08080a;
+  --accent-soft: rgba(242, 240, 234, 0.13);
+  --hover-bg: rgba(255, 255, 255, 0.06);
+  --switch-track: rgba(255, 255, 255, 0.12);
+  --switch-thumb: #9c9991;
+  --focus-border: rgba(245, 244, 240, 0.42);
+}
+
+:root[data-resolved-theme="light"] {
+  /* Crisp architectural warm gallery paper (Light mode) */
+  --bg: #fafaf8;
+  --surface: #f2f1ed;
+  --field-bg: #f1f0ec;
+  --border: rgba(0, 0, 0, 0.09);
+  --divider: rgba(0, 0, 0, 0.065);
+  --rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.75);
+  --text-primary: #111113;
+  --text-secondary: #686661;
+  --text-tertiary: #96938c;
+  --accent-solid: #141416;
+  --accent-ink: #fafaf8;
+  --accent-soft: rgba(20, 20, 22, 0.09);
+  --hover-bg: rgba(0, 0, 0, 0.045);
+  --switch-track: rgba(0, 0, 0, 0.14);
+  --switch-thumb: #ffffff;
+  --focus-border: rgba(20, 20, 22, 0.38);
 }
 
 * {
@@ -28,6 +54,7 @@ body {
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  transition: background 180ms ease, color 180ms ease;
 }
 
 .window-shell {
@@ -53,7 +80,7 @@ body {
   display: inline-flex;
   padding: 3px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--field-bg);
   border: 0.5px solid var(--border);
   gap: 2px;
 }
@@ -79,9 +106,9 @@ body {
 }
 
 .tab.active {
-  background: var(--silver-soft);
+  background: var(--accent-soft);
   color: var(--text-primary);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  box-shadow: var(--rim);
 }
 
 .titlebar-actions {
@@ -94,7 +121,7 @@ body {
   padding: 0 14px;
   border-radius: 8px;
   border: 0.5px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--surface);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
@@ -106,8 +133,8 @@ body {
 }
 
 .quiet-btn:hover {
-  background: rgba(255, 255, 255, 0.085);
-  border-color: rgba(255, 255, 255, 0.18);
+  background: var(--hover-bg);
+  border-color: var(--focus-border);
 }
 
 /* Status strip */
@@ -133,7 +160,7 @@ body {
 .brand-glyph {
   width: 14px;
   height: 14px;
-  color: var(--silver);
+  color: var(--text-primary);
   opacity: 0.85;
   flex-shrink: 0;
 }
@@ -218,7 +245,7 @@ body {
 }
 
 .dial-cell:focus-within {
-  background: rgba(236, 232, 224, 0.035);
+  background: var(--hover-bg);
 }
 
 .dial-kicker {
@@ -252,7 +279,7 @@ body {
 }
 
 .dial-value input[type="number"]:focus {
-  border-bottom-color: rgba(236, 232, 224, 0.45);
+  border-bottom-color: var(--focus-border);
 }
 
 .dial-unit {
@@ -261,7 +288,7 @@ body {
   letter-spacing: 0.02em;
 }
 
-/* Minimal hairline rows (no boxy card walls, crisp horizontal rhythm) */
+/* Minimal hairline rows */
 .list {
   border-top: 0.5px solid var(--divider);
   border-bottom: 0.5px solid var(--divider);
@@ -332,7 +359,7 @@ body {
 }
 
 .num-pill:focus-within {
-  border-color: rgba(236, 232, 224, 0.38);
+  border-color: var(--focus-border);
 }
 
 .num-pill input[type="number"] {
@@ -377,9 +404,10 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 .seg-btn,
-.lang-btn {
+.lang-btn,
+.theme-btn {
   height: 24px;
-  padding: 0 12px;
+  padding: 0 11px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -393,18 +421,20 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 .seg-btn:hover,
-.lang-btn:hover {
+.lang-btn:hover,
+.theme-btn:hover {
   color: var(--text-primary);
 }
 
 .seg-btn.active,
-.lang-btn.active {
-  background: var(--silver-soft);
+.lang-btn.active,
+.theme-btn.active {
+  background: var(--accent-soft);
   color: var(--text-primary);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+  box-shadow: var(--rim);
 }
 
-/* Tactile obsidian & brushed silver switch */
+/* Tactile monochrome switch */
 .switch {
   position: relative;
   display: inline-block;
@@ -424,8 +454,8 @@ input[type="number"]::-webkit-outer-spin-button {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 0.5px solid rgba(255, 255, 255, 0.08);
+  background: var(--switch-track);
+  border: 0.5px solid var(--border);
   transition: background 180ms ease, border-color 180ms ease;
 }
 
@@ -437,18 +467,18 @@ input[type="number"]::-webkit-outer-spin-button {
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  background: #b8b4ab;
+  background: var(--switch-thumb);
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 180ms ease;
 }
 
 .switch input:checked + .slider {
-  background: var(--silver);
-  border-color: var(--silver);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
 }
 
 .switch input:checked + .slider::before {
   transform: translateX(16px);
-  background: #141517;
+  background: var(--accent-ink);
 }
 
 /* Displays & textarea */
@@ -468,8 +498,8 @@ input[type="number"]::-webkit-outer-spin-button {
   height: 28px;
   padding: 0 13px;
   border-radius: 7px;
-  border: 0.5px solid rgba(236, 232, 224, 0.22);
-  background: rgba(236, 232, 224, 0.09);
+  border: 0.5px solid var(--border);
+  background: var(--accent-soft);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
@@ -479,13 +509,12 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 .trust-btn:hover {
-  background: rgba(236, 232, 224, 0.16);
+  border-color: var(--focus-border);
 }
 
 .trust-btn.trusted {
   background: transparent;
   color: var(--text-secondary);
-  border-color: var(--border);
 }
 
 textarea {
@@ -504,7 +533,7 @@ textarea {
 }
 
 textarea:focus {
-  border-color: rgba(236, 232, 224, 0.35);
+  border-color: var(--focus-border);
 }
 
 /* Quiet footer */

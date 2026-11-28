@@ -1,11 +1,27 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { UiSnapshot } from "./types";
+import type { Appearance, UiSnapshot } from "./types";
 
 const labelEl = document.getElementById("hud-label") as HTMLSpanElement;
 const deferBtn = document.getElementById("defer-btn") as HTMLButtonElement;
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+let currentAppearance: Appearance = "system";
+
+function applyAppearance(appearance: Appearance) {
+  currentAppearance = appearance;
+  const resolved =
+    appearance === "system" ? (darkQuery.matches ? "dark" : "light") : appearance;
+  document.documentElement.dataset.resolvedTheme = resolved;
+}
+
+darkQuery.addEventListener("change", () => {
+  if (currentAppearance === "system") {
+    applyAppearance("system");
+  }
+});
 
 function render(snap: UiSnapshot) {
+  applyAppearance(snap.appearance);
   const en = snap.language === "en";
   const kindText =
     snap.break_kind === "long"

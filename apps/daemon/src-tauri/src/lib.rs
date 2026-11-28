@@ -200,6 +200,7 @@ fn save_config(
         .save_to(&state.config_path)
         .map_err(|e| e.to_string())?;
     state.fsm.lock().update_config(clean.clone());
+    windows::sync_settings_theme(&app, clean.appearance);
     let snap = state.snapshot();
     tray::sync_tray(&app, &snap);
     windows::broadcast_snapshot(&app, &snap);
