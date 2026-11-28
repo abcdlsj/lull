@@ -13,8 +13,8 @@ Built in the shared machined architectural slab family of `kip`, `hark`, `zoet`,
   - `appicon-flat.svg` (`24–32 px`): flat `#FAF9F6` / `#E6E3DC` with a wider negative-space slit for crisp small-size legibility.
   - `appicon-small.svg` (`16 px`): high-contrast bold slabs with a generous aperture for 16×16 pixel clarity.
 - **Menu bar template icons**:
-  - `tray-active.png` (32×32 `@2x` monochrome template): cleaved resting-shutter silhouette.
-  - `tray-suppressed.png` (32×32 `@2x` monochrome template): muted shutter with diagonal shield slash indicating active meeting/projection suppression.
+  - `tray-active.png` (32×32 `@2x` monochrome template): solid cleaved resting-shutter silhouette.
+  - `tray-suppressed.png` (32×32 `@2x` monochrome template): minimal hollow outline of the same cleaved shutter, signaling active meeting/projection silence without visual clutter.
 
 ## Regenerating
 

@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, Language};
 use serde::{Deserialize, Serialize};
 
 /// Stable hardware identity of a connected physical display.
@@ -62,18 +62,32 @@ pub enum SuppressionReason {
 }
 
 impl SuppressionReason {
-    pub fn summary_label(&self) -> String {
-        match self {
-            Self::MicOrCamera => "音视频通话中".to_string(),
-            Self::DisplayMirrored => "屏幕镜像投屏中".to_string(),
-            Self::AirPlayActive => "无线投屏中".to_string(),
-            Self::UnfamiliarDisplay(name) => format!("陌生外接屏（{name}）"),
-            Self::MeetingWindow => "线上会议进行中".to_string(),
-            Self::ScreenSharing => "屏幕共享中".to_string(),
-            Self::PresentationApp(_) => "演示放映中".to_string(),
-            Self::SystemDnd => "系统勿扰已开启".to_string(),
-            Self::ManualPause => "已手动暂停".to_string(),
-            Self::PausedUntilDisplayDisconnect => "暂停至外接屏断开".to_string(),
+    pub fn summary_label(&self, lang: Language) -> String {
+        match lang {
+            Language::Zh => match self {
+                Self::MicOrCamera => "音视频通话中".to_string(),
+                Self::DisplayMirrored => "屏幕镜像投屏中".to_string(),
+                Self::AirPlayActive => "无线投屏中".to_string(),
+                Self::UnfamiliarDisplay(name) => format!("陌生外接屏（{name}）"),
+                Self::MeetingWindow => "线上会议进行中".to_string(),
+                Self::ScreenSharing => "屏幕共享中".to_string(),
+                Self::PresentationApp(_) => "演示放映中".to_string(),
+                Self::SystemDnd => "系统勿扰已开启".to_string(),
+                Self::ManualPause => "已手动暂停".to_string(),
+                Self::PausedUntilDisplayDisconnect => "暂停至外接屏断开".to_string(),
+            },
+            Language::En => match self {
+                Self::MicOrCamera => "Call / Mic Active".to_string(),
+                Self::DisplayMirrored => "Screen Mirroring".to_string(),
+                Self::AirPlayActive => "AirPlay Casting".to_string(),
+                Self::UnfamiliarDisplay(name) => format!("Unfamiliar Display ({name})"),
+                Self::MeetingWindow => "Meeting in Progress".to_string(),
+                Self::ScreenSharing => "Screen Sharing".to_string(),
+                Self::PresentationApp(_) => "Presenting".to_string(),
+                Self::SystemDnd => "Do Not Disturb".to_string(),
+                Self::ManualPause => "Paused".to_string(),
+                Self::PausedUntilDisplayDisconnect => "Paused Until Display Unplugs".to_string(),
+            },
         }
     }
 }

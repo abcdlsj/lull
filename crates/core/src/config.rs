@@ -5,6 +5,19 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum Language {
+    Zh,
+    En,
+}
+
+impl Default for Language {
+    fn default() -> Self {
+        Self::Zh
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UnlockMode {
     RandomKeys,
     HoldEsc,
@@ -94,6 +107,7 @@ impl Default for SuppressionConfig {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
+    pub language: Language,
     pub schedule: ScheduleConfig,
     pub anti_habit: AntiHabitConfig,
     pub suppression: SuppressionConfig,

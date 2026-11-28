@@ -1,6 +1,8 @@
 # Lull Configuration (~/.config/lull/config.toml)
 # Changes are hot-reloaded automatically on save.
 
+language = "zh"                 # UI language: "zh" or "en"
+
 [schedule]
 micro_interval_sec = 1200       # Trigger a micro-break every 20 minutes of active viewing
 micro_duration_sec = 20         # Micro-break duration (20 seconds)

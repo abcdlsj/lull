@@ -361,8 +361,8 @@ pub fn open_settings_window(app: &AppHandle) {
             WebviewUrl::App("settings.html".into()),
         )
         .title("Lull")
-        .inner_size(580.0, 596.0)
-        .min_inner_size(520.0, 520.0)
+        .inner_size(640.0, 654.0)
+        .min_inner_size(580.0, 560.0)
         .resizable(true)
         .center()
         .visible(true);

@@ -3,23 +3,39 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Lull 偏好设置</title>
+    <title>Lull</title>
     <link rel="stylesheet" href="./settings.css" />
   </head>
   <body>
     <div class="window-shell">
       <header class="titlebar" data-tauri-drag-region>
         <div class="titlebar-spacer" data-tauri-drag-region></div>
-        <nav class="tabs" role="tablist" aria-label="设置分组">
-          <button class="tab active" type="button" role="tab" data-tab="rhythm" aria-selected="true">
+        <nav class="tabs" role="tablist">
+          <button
+            class="tab active"
+            type="button"
+            role="tab"
+            data-tab="rhythm"
+            data-i18n="tab_rhythm"
+            aria-selected="true"
+          >
             节律与摩擦
           </button>
-          <button class="tab" type="button" role="tab" data-tab="shield" aria-selected="false">
+          <button
+            class="tab"
+            type="button"
+            role="tab"
+            data-tab="shield"
+            data-i18n="tab_shield"
+            aria-selected="false"
+          >
             防打扰与显示器
           </button>
         </nav>
         <div class="titlebar-actions" data-tauri-drag-region>
-          <button id="test-break-btn" class="quiet-btn" type="button">预览微休</button>
+          <button id="test-break-btn" class="quiet-btn" type="button" data-i18n="preview_break">
+            预览微休
+          </button>
         </div>
       </header>
 
@@ -38,85 +54,103 @@
 
       <main class="content">
         <section class="panel active" id="panel-rhythm" role="tabpanel">
-          <div class="group-label">护眼节律</div>
+          <div class="group-label" data-i18n="group_general">通用</div>
           <div class="inset-group">
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">微休间隔</div>
-                <div class="row-desc">连续有效用眼达到该时长后提示远眺</div>
+                <div class="row-title" data-i18n="lang_title">界面语言</div>
+                <div class="row-desc" data-i18n="lang_desc">同步应用于菜单栏、休息遮罩与偏好设置</div>
               </div>
-              <div class="num-pill">
-                <input type="number" id="micro_interval_min" min="1" max="120" />
-                <span class="unit">分钟</span>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <div class="row-title">微休时长</div>
-                <div class="row-desc">单次远眺放松的持续时间</div>
-              </div>
-              <div class="num-pill">
-                <input type="number" id="micro_duration_sec" min="5" max="120" />
-                <span class="unit">秒</span>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <div class="row-title">长休节律</div>
-                <div class="row-desc">每完成若干轮微休后升级为一次长休</div>
-              </div>
-              <div class="num-pill">
-                <input type="number" id="long_every_n_micros" min="1" max="20" />
-                <span class="unit">轮</span>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <div class="row-title">长休时长</div>
-                <div class="row-desc">起身离开屏幕的完整休息时间</div>
-              </div>
-              <div class="num-pill">
-                <input type="number" id="long_duration_min" min="1" max="15" />
-                <span class="unit">分钟</span>
-              </div>
-            </div>
-            <div class="row">
-              <div class="row-copy">
-                <div class="row-title">自然离屏抵扣</div>
-                <div class="row-desc">无键鼠操作满该时长自动归零本轮微休</div>
-              </div>
-              <div class="num-pill">
-                <input type="number" id="natural_idle_reset_sec" min="10" max="600" />
-                <span class="unit">秒</span>
+              <div class="segmented" role="radiogroup" aria-label="Language">
+                <button type="button" class="lang-btn" data-lang="zh">中文</button>
+                <button type="button" class="lang-btn" data-lang="en">English</button>
               </div>
             </div>
           </div>
 
-          <div class="group-label">反肌肉记忆摩擦</div>
+          <div class="group-label" data-i18n="group_schedule">护眼节律</div>
           <div class="inset-group">
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">解锁确认方式</div>
-                <div class="row-desc">冷静期结束后打破条件反射的有意识操作</div>
+                <div class="row-title" data-i18n="micro_interval_title">微休间隔</div>
+                <div class="row-desc" data-i18n="micro_interval_desc">连续有效用眼达到该时长后提示远眺</div>
               </div>
-              <div class="segmented" role="radiogroup" aria-label="解锁方式">
-                <button type="button" class="seg-btn" data-unlock="random_keys">随机字母</button>
-                <button type="button" class="seg-btn" data-unlock="hold_esc">长按 Esc</button>
+              <div class="num-pill">
+                <input type="number" id="micro_interval_min" min="1" max="120" />
+                <span class="unit" data-i18n="unit_min">分钟</span>
               </div>
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">绝对冷静锁定期</div>
-                <div class="row-desc">遮罩初期隐藏退出入口并屏蔽单键关闭</div>
+                <div class="row-title" data-i18n="micro_duration_title">微休时长</div>
+                <div class="row-desc" data-i18n="micro_duration_desc">单次远眺放松的持续时间</div>
+              </div>
+              <div class="num-pill">
+                <input type="number" id="micro_duration_sec" min="5" max="120" />
+                <span class="unit" data-i18n="unit_sec">秒</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <div class="row-title" data-i18n="long_every_title">长休节律</div>
+                <div class="row-desc" data-i18n="long_every_desc">每完成若干轮微休后升级为一次长休</div>
+              </div>
+              <div class="num-pill">
+                <input type="number" id="long_every_n_micros" min="1" max="20" />
+                <span class="unit" data-i18n="unit_cycles">轮</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <div class="row-title" data-i18n="long_duration_title">长休时长</div>
+                <div class="row-desc" data-i18n="long_duration_desc">起身离开屏幕的完整休息时间</div>
+              </div>
+              <div class="num-pill">
+                <input type="number" id="long_duration_min" min="1" max="15" />
+                <span class="unit" data-i18n="unit_min">分钟</span>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <div class="row-title" data-i18n="idle_reset_title">自然离屏抵扣</div>
+                <div class="row-desc" data-i18n="idle_reset_desc">无键鼠操作满该时长自动归零本轮微休</div>
+              </div>
+              <div class="num-pill">
+                <input type="number" id="natural_idle_reset_sec" min="10" max="600" />
+                <span class="unit" data-i18n="unit_sec">秒</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-label" data-i18n="group_friction">反肌肉记忆摩擦</div>
+          <div class="inset-group">
+            <div class="row">
+              <div class="row-copy">
+                <div class="row-title" data-i18n="unlock_mode_title">解锁确认方式</div>
+                <div class="row-desc" data-i18n="unlock_mode_desc">冷静期结束后打破条件反射的有意识操作</div>
+              </div>
+              <div class="segmented" role="radiogroup" aria-label="Unlock Mode">
+                <button type="button" class="seg-btn" data-unlock="random_keys" data-i18n="mode_random">
+                  随机字母
+                </button>
+                <button type="button" class="seg-btn" data-unlock="hold_esc" data-i18n="mode_hold">
+                  长按 Esc
+                </button>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-copy">
+                <div class="row-title" data-i18n="calm_lock_title">绝对冷静锁定期</div>
+                <div class="row-desc" data-i18n="calm_lock_desc">遮罩初期隐藏退出入口并屏蔽单键关闭</div>
               </div>
               <div class="dual-pills">
                 <div class="num-pill compact">
-                  <span class="prefix">微</span>
+                  <span class="prefix" data-i18n="prefix_micro">微</span>
                   <input type="number" id="locked_calm_micro_sec" min="0" max="30" />
                   <span class="unit">s</span>
                 </div>
                 <div class="num-pill compact">
-                  <span class="prefix">长</span>
+                  <span class="prefix" data-i18n="prefix_long">长</span>
                   <input type="number" id="locked_calm_long_sec" min="0" max="60" />
                   <span class="unit">s</span>
                 </div>
@@ -124,44 +158,44 @@
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">前置预告胶囊</div>
-                <div class="row-desc">休息前在顶部无焦点浮现预告提示</div>
+                <div class="row-title" data-i18n="pre_cue_title">前置预告胶囊</div>
+                <div class="row-desc" data-i18n="pre_cue_desc">休息前在顶部无焦点浮现预告提示</div>
               </div>
               <div class="num-pill">
                 <input type="number" id="pre_cue_sec" min="5" max="60" />
-                <span class="unit">秒</span>
+                <span class="unit" data-i18n="unit_sec">秒</span>
               </div>
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">收尾顺延上限</div>
-                <div class="row-desc">单轮允许 ⌘. 顺延 +2m 的最大次数</div>
+                <div class="row-title" data-i18n="max_defer_title">收尾顺延上限</div>
+                <div class="row-desc" data-i18n="max_defer_desc">单轮允许 ⌘. 顺延 +2m 的最大次数</div>
               </div>
               <div class="num-pill">
                 <input type="number" id="max_defer_count" min="0" max="5" />
-                <span class="unit">次</span>
+                <span class="unit" data-i18n="unit_times">次</span>
               </div>
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">打字脉冲等待上限</div>
-                <div class="row-desc">高频打字时自动等待输入停顿的最长时间</div>
+                <div class="row-title" data-i18n="typing_wait_title">打字脉冲等待上限</div>
+                <div class="row-desc" data-i18n="typing_wait_desc">高频打字时自动等待输入停顿的最长时间</div>
               </div>
               <div class="num-pill">
                 <input type="number" id="typing_burst_max_wait_sec" min="0" max="120" />
-                <span class="unit">秒</span>
+                <span class="unit" data-i18n="unit_sec">秒</span>
               </div>
             </div>
           </div>
         </section>
 
         <section class="panel" id="panel-shield" role="tabpanel">
-          <div class="group-label">会议与投屏自动静默</div>
+          <div class="group-label" data-i18n="group_shield">会议与投屏自动静默</div>
           <div class="inset-group">
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">麦克风与摄像头监听</div>
-                <div class="row-desc">音视频通话占用硬件采集设备时自动静默</div>
+                <div class="row-title" data-i18n="mic_cam_title">麦克风与摄像头监听</div>
+                <div class="row-desc" data-i18n="mic_cam_desc">音视频通话占用硬件采集设备时自动静默</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="suppress_on_mic_or_camera" />
@@ -170,18 +204,18 @@
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">短语音防抖窗口</div>
-                <div class="row-desc">过滤短于该时长的瞬态语音输入与听写</div>
+                <div class="row-title" data-i18n="mic_debounce_title">短语音防抖窗口</div>
+                <div class="row-desc" data-i18n="mic_debounce_desc">过滤短于该时长的瞬态语音输入与听写</div>
               </div>
               <div class="num-pill">
                 <input type="number" id="mic_debounce_sec" min="1" max="30" />
-                <span class="unit">秒</span>
+                <span class="unit" data-i18n="unit_sec">秒</span>
               </div>
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">镜像与无线投屏保护</div>
-                <div class="row-desc">开启屏幕镜像或 AirPlay 时即时熔断遮罩</div>
+                <div class="row-title" data-i18n="mirror_title">镜像与无线投屏保护</div>
+                <div class="row-desc" data-i18n="mirror_desc">开启屏幕镜像或 AirPlay 时即时熔断遮罩</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="suppress_on_mirror_or_airplay" />
@@ -190,8 +224,8 @@
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">陌生外接屏保护</div>
-                <div class="row-desc">接入未信任的会议室大屏或投影仪时自动静默</div>
+                <div class="row-title" data-i18n="unfamiliar_title">陌生外接屏保护</div>
+                <div class="row-desc" data-i18n="unfamiliar_desc">接入未信任的会议室大屏或投影仪时自动静默</div>
               </div>
               <label class="switch">
                 <input type="checkbox" id="suppress_on_unfamiliar_display" />
@@ -200,23 +234,23 @@
             </div>
             <div class="row">
               <div class="row-copy">
-                <div class="row-title">会后软着陆缓冲</div>
-                <div class="row-desc">结束会议或拔线后预留保存纪要的缓冲时间</div>
+                <div class="row-title" data-i18n="grace_title">会后软着陆缓冲</div>
+                <div class="row-desc" data-i18n="grace_desc">结束会议或拔线后预留保存纪要的缓冲时间</div>
               </div>
               <div class="num-pill">
                 <input type="number" id="post_meeting_grace_sec" min="10" max="600" />
-                <span class="unit">秒</span>
+                <span class="unit" data-i18n="unit_sec">秒</span>
               </div>
             </div>
           </div>
 
-          <div class="group-label">受信任工位显示器</div>
+          <div class="group-label" data-i18n="group_displays">受信任工位显示器</div>
           <div class="inset-group" id="displays-list"></div>
 
-          <div class="group-label">全屏演示静默应用</div>
+          <div class="group-label" data-i18n="group_presentation">全屏演示静默应用</div>
           <div class="inset-group">
             <div class="row row-col">
-              <div class="row-desc">
+              <div class="row-desc" data-i18n="presentation_desc">
                 每行一个 Bundle ID，仅在独占放映态静默（普通全屏 IDE 与浏览器不受影响）
               </div>
               <textarea id="presentation_apps" rows="3" spellcheck="false"></textarea>

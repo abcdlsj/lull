@@ -6,12 +6,23 @@ const labelEl = document.getElementById("hud-label") as HTMLSpanElement;
 const deferBtn = document.getElementById("defer-btn") as HTMLButtonElement;
 
 function render(snap: UiSnapshot) {
-  const kindText = snap.break_kind === "long" ? "即将长休" : "即将远眺";
+  const en = snap.language === "en";
+  const kindText =
+    snap.break_kind === "long"
+      ? en
+        ? "Long break"
+        : "即将长休"
+      : en
+        ? "Rest eyes"
+        : "即将远眺";
+
   if (snap.waiting_for_typing_pause) {
-    labelEl.textContent = `${kindText} · 等待输入停顿`;
+    labelEl.textContent = en ? `${kindText} · Waiting` : `${kindText} · 等待输入停顿`;
   } else {
     labelEl.textContent = `${kindText} · ${snap.pre_cue_remaining_sec}s`;
   }
+
+  deferBtn.title = en ? "Defer by 2 minutes (⌘.)" : "顺延 2 分钟 (⌘.)";
 
   if (snap.can_defer) {
     deferBtn.classList.remove("hidden");

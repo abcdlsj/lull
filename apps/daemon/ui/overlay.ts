@@ -1,36 +1,73 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { UiSnapshot } from "./types";
+import type { Language, UiSnapshot } from "./types";
 
-const MICRO_CUES: Array<{ prompt: string; whisper: string }> = [
-  {
-    prompt: "视线移向六米外的远处，缓慢眨眼两次",
-    whisper: "此刻无需思考 · 跟随光环缓慢呼吸",
-  },
-  {
-    prompt: "望向窗外或房间尽头，让双眼自然失焦",
-    whisper: "放松睫状肌 · 视线越远越好",
-  },
-  {
-    prompt: "放松眉心与双肩，轻轻深呼吸一次",
-    whisper: "二十秒的停顿 · 换来更长久的清晰",
-  },
-  {
-    prompt: "轻轻合眼片刻，让视觉归于安静",
-    whisper: "吸气四秒 · 呼气四秒",
-  },
-];
+interface CueCopy {
+  prompt: string;
+  whisper: string;
+}
 
-const LONG_CUES: Array<{ prompt: string; whisper: string }> = [
-  {
-    prompt: "离开屏幕起身走动，眺望远处并舒展肩颈",
-    whisper: "长休时间 · 暂时远离近距离光源",
-  },
-  {
-    prompt: "倒一杯温水，让双眼与思绪彻底松弛片刻",
-    whisper: "起身活动 · 下一轮专注会更轻盈",
-  },
-];
+const MICRO_CUES: Record<Language, CueCopy[]> = {
+  zh: [
+    {
+      prompt: "视线移向六米外的远处，缓慢眨眼两次",
+      whisper: "此刻无需思考 · 跟随光环缓慢呼吸",
+    },
+    {
+      prompt: "望向窗外或房间尽头，让双眼自然失焦",
+      whisper: "放松睫状肌 · 视线越远越好",
+    },
+    {
+      prompt: "放松眉心与双肩，轻轻深呼吸一次",
+      whisper: "二十秒的停顿 · 换来更长久的清晰",
+    },
+    {
+      prompt: "轻轻合眼片刻，让视觉归于安静",
+      whisper: "吸气四秒 · 呼气四秒",
+    },
+  ],
+  en: [
+    {
+      prompt: "Look 20 feet away and blink slowly twice",
+      whisper: "No rush · breathe slowly with the ring",
+    },
+    {
+      prompt: "Gaze past the window and let your focus soften",
+      whisper: "Release ciliary tension · look to the horizon",
+    },
+    {
+      prompt: "Unclench your jaw and drop your shoulders",
+      whisper: "Twenty quiet seconds for clearer vision",
+    },
+    {
+      prompt: "Close your eyes gently and let the glare fade",
+      whisper: "Inhale for four · exhale for four",
+    },
+  ],
+};
+
+const LONG_CUES: Record<Language, CueCopy[]> = {
+  zh: [
+    {
+      prompt: "离开屏幕起身走动，眺望远处并舒展肩颈",
+      whisper: "长休时间 · 暂时远离近距离光源",
+    },
+    {
+      prompt: "倒一杯温水，让双眼与思绪彻底松弛片刻",
+      whisper: "起身活动 · 下一轮专注会更轻盈",
+    },
+  ],
+  en: [
+    {
+      prompt: "Step away from the screen and stretch your shoulders",
+      whisper: "Long break · rest away from close light",
+    },
+    {
+      prompt: "Pour a glass of water and let your eyes wander afar",
+      whisper: "Reset your posture · return refreshed",
+    },
+  ],
+};
 
 const params = new URLSearchParams(window.location.search);
 const isSecondary = params.get("role") === "secondary";
@@ -55,7 +92,7 @@ ringProgressEl.style.strokeDashoffset = APERTURE_CIRCUMFERENCE.toFixed(2);
 
 let latestSnap: UiSnapshot | null = null;
 let lastSeqKey = "";
-let cueIndex = Math.floor(Math.random() * MICRO_CUES.length);
+let cueIndex = Math.floor(Math.random() * 4);
 let holdStartMs: number | null = null;
 let holdRaf: number | null = null;
 const failsafeTimestamps: number[] = [];
@@ -88,7 +125,7 @@ function renderRhythmDots(completed: number, total: number) {
   dotsEl.innerHTML = html;
 }
 
-function renderRandomKeys(sequence: string[], matched: number) {
+function renderRandomKeys(lang: Language, sequence: string[], matched: number) {
   const key = sequence.join("");
   const resetHappened = lastSeqKey !== "" && lastSeqKey !== key && matched === 0;
   lastSeqKey = key;
@@ -109,16 +146,21 @@ function renderRandomKeys(sequence: string[], matched: number) {
     })
     .join("");
 
-  frictionEl.innerHTML = `<span>确需中断 · 依次键入</span><span class="key-seq">${charsHtml}</span>`;
+  const prefix = lang === "en" ? "Need to interrupt · type" : "确需中断 · 依次键入";
+  frictionEl.innerHTML = `<span>${prefix}</span><span class="key-seq">${charsHtml}</span>`;
 }
 
 const HOLD_RING_CIRCUMFERENCE = 2 * Math.PI * 9;
 
-function renderHoldEsc(requiredMs: number, progress: number) {
+function renderHoldEsc(lang: Language, requiredMs: number, progress: number) {
   frictionEl.classList.add("visible");
   frictionEl.classList.toggle("active", progress > 0);
   const dashOffset = HOLD_RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, progress)));
   const secLabel = (requiredMs / 1000).toFixed(1).replace(/\.0$/, "");
+  const text =
+    lang === "en"
+      ? `Need to interrupt · hold Esc (${secLabel}s)`
+      : `确需中断 · 长按 Esc（${secLabel}s）`;
   frictionEl.innerHTML = `
     <span class="hold-wrap">
       <svg class="ring-svg" viewBox="0 0 22 22" aria-hidden="true">
@@ -127,7 +169,7 @@ function renderHoldEsc(requiredMs: number, progress: number) {
           stroke-dasharray="${HOLD_RING_CIRCUMFERENCE.toFixed(2)}"
           stroke-dashoffset="${dashOffset.toFixed(2)}"></circle>
       </svg>
-      <span>确需中断 · 长按 Esc（${secLabel}s）</span>
+      <span>${text}</span>
     </span>
   `;
 }
@@ -135,20 +177,26 @@ function renderHoldEsc(requiredMs: number, progress: number) {
 function render(snap: UiSnapshot) {
   const prevPhase = latestSnap?.phase;
   latestSnap = snap;
+  const lang = snap.language;
 
   if (prevPhase !== "break_locked" && snap.phase === "break_locked") {
     cueIndex += 1;
     lastSeqKey = "";
   }
 
-  const cue =
-    snap.break_kind === "long"
-      ? LONG_CUES[cueIndex % LONG_CUES.length]
-      : MICRO_CUES[cueIndex % MICRO_CUES.length];
+  const pool = snap.break_kind === "long" ? LONG_CUES[lang] : MICRO_CUES[lang];
+  const cue = pool[cueIndex % pool.length];
 
   promptEl.textContent = cue.prompt;
   whisperEl.textContent = cue.whisper;
-  kindEl.textContent = snap.break_kind === "long" ? "长休" : "微休";
+  kindEl.textContent =
+    snap.break_kind === "long"
+      ? lang === "en"
+        ? "LONG BREAK"
+        : "长休"
+      : lang === "en"
+        ? "MICRO BREAK"
+        : "微休";
   renderRhythmDots(snap.completed_micros_since_long, snap.long_every_n_micros);
 
   const total = Math.max(1, snap.break_total_sec);
@@ -161,7 +209,6 @@ function render(snap: UiSnapshot) {
     return;
   }
 
-  // BreakLocked: absolute calm vacuum — completely blank bottom area.
   if (snap.phase !== "break_skippable" || !snap.unlock_challenge) {
     cancelHoldEsc();
     frictionEl.classList.remove("visible", "active", "shake");
@@ -171,11 +218,11 @@ function render(snap: UiSnapshot) {
 
   if (snap.unlock_challenge.mode === "random_keys") {
     cancelHoldEsc();
-    renderRandomKeys(snap.unlock_challenge.sequence, snap.unlock_challenge.matched);
+    renderRandomKeys(lang, snap.unlock_challenge.sequence, snap.unlock_challenge.matched);
   } else {
     const req = snap.unlock_challenge.required_ms;
     const progress = holdStartMs ? (performance.now() - holdStartMs) / req : 0;
-    renderHoldEsc(req, progress);
+    renderHoldEsc(lang, req, progress);
   }
 }
 
@@ -193,7 +240,7 @@ function tickHoldEsc(requiredMs: number) {
   }
   const elapsed = performance.now() - holdStartMs;
   const progress = Math.min(1, elapsed / requiredMs);
-  renderHoldEsc(requiredMs, progress);
+  renderHoldEsc(latestSnap?.language ?? "zh", requiredMs, progress);
   if (progress >= 1) {
     cancelHoldEsc();
     void invoke<UiSnapshot>("complete_hold_esc").then(render);
@@ -204,7 +251,6 @@ function tickHoldEsc(requiredMs: number) {
 
 if (!isSecondary) {
   window.addEventListener("keydown", (e) => {
-    // Redundant fail-safe chord: Ctrl+Opt+Cmd+Shift+Escape 3x within 2s
     if (e.key === "Escape" && e.ctrlKey && e.altKey && e.metaKey && e.shiftKey) {
       e.preventDefault();
       const now = Date.now();
@@ -219,7 +265,6 @@ if (!isSecondary) {
       return;
     }
 
-    // Swallow standard single-key escape attempts (Esc, Space, Enter, Cmd+W).
     if (
       e.key === "Escape" ||
       e.key === " " ||
@@ -253,7 +298,7 @@ if (!isSecondary) {
         latestSnap?.phase === "break_skippable" &&
         latestSnap.unlock_challenge?.mode === "hold_esc"
       ) {
-        renderHoldEsc(latestSnap.unlock_challenge.required_ms, 0);
+        renderHoldEsc(latestSnap.language, latestSnap.unlock_challenge.required_ms, 0);
       }
     }
   });

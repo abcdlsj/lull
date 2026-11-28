@@ -1,4 +1,4 @@
-use crate::config::{Config, RuntimeState};
+use crate::config::{Config, Language, RuntimeState};
 use crate::friction::{FrictionParams, KeySubmitOutcome, RandomKeyChallenge, UnlockChallenge};
 use crate::signals::{SignalSnapshot, SuppressionReason, SuppressionTracker};
 use serde::{Deserialize, Serialize};
@@ -77,6 +77,7 @@ pub enum Command {
 /// Immutable status snapshot sent to the menu bar, HUD capsule, overlay, and Settings UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiSnapshot {
+    pub language: Language,
     pub phase: Phase,
     pub break_kind: BreakKind,
     /// Estimated remaining active seconds until the next break.
@@ -775,6 +776,7 @@ impl FsmEngine {
         };
 
         UiSnapshot {
+            language: self.config.language,
             phase: self.phase,
             break_kind: self.pending_kind,
             next_break_in_sec,
@@ -1157,6 +1159,10 @@ unlock_mode = "hold_esc"
         let serialized = cfg.to_toml_string().unwrap();
         let reparsed = Config::from_toml_str(&serialized).unwrap();
         assert_eq!(cfg, reparsed);
+        assert_eq!(cfg.language, Language::Zh);
+
+        let en_cfg = Config::from_toml_str("language = \"en\"\n").unwrap();
+        assert_eq!(en_cfg.language, Language::En);
     }
 
     #[test]

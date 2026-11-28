@@ -228,22 +228,20 @@ function buildTrayActiveSvg() {
 }
 
 function buildTraySuppressedSvg() {
-  // Muted cleaved shutter with crisp diagonal shield slash indicating active meeting/projection protection
+  // Minimal hollow outline of the exact same cleaved shutter silhouette — no noisy slash.
+  // At 16pt in the macOS menu bar: filled = active guard, hollow outline = silently yielded.
   const { upperSlab, lowerSlab } = buildMark({
-    R: 356,
-    upperCut: -24,
-    lowerCut: 108,
+    R: 344,
+    upperCut: -28,
+    lowerCut: 112,
     filletR: 38,
     shiftX: 20,
     angleDeg: -10,
   });
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="32" height="32">
-  <g opacity="0.42">
-    <path d="${upperSlab}" fill="#000000"/>
-    <path d="${lowerSlab}" fill="#000000"/>
-  </g>
-  <line x1="200" y1="824" x2="824" y2="200" stroke="#000000" stroke-width="82" stroke-linecap="round"/>
+  <path d="${upperSlab}" fill="none" stroke="#000000" stroke-width="64" stroke-linejoin="round"/>
+  <path d="${lowerSlab}" fill="none" stroke="#000000" stroke-width="64" stroke-linejoin="round"/>
 </svg>
 `;
 }
