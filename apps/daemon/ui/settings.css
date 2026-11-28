@@ -52,9 +52,16 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
   font-size: 13.5px;
   line-height: 1.5;
+  letter-spacing: -0.008em;
+  font-kerning: normal;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   transition: background 180ms ease, color 180ms ease;
+}
+
+html:lang(zh-CN),
+html:lang(zh-CN) body {
+  letter-spacing: 0;
 }
 
 .window-shell {
@@ -95,7 +102,7 @@ body {
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: inherit;
   cursor: pointer;
   white-space: nowrap;
   transition: background 140ms ease, color 140ms ease;
@@ -125,8 +132,8 @@ body {
   color: var(--text-primary);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 450;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: inherit;
   white-space: nowrap;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;
@@ -167,7 +174,6 @@ body {
 
 .status-text {
   font-size: 12px;
-  letter-spacing: 0.03em;
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -207,11 +213,15 @@ body {
   font-size: 11px;
   font-weight: 500;
   color: var(--text-tertiary);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
   margin: 0 0 12px 2px;
   user-select: none;
   -webkit-user-select: none;
+}
+
+html:lang(en) .section-cap {
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
 }
 
 .section-cap:not(:first-child) {
@@ -249,8 +259,7 @@ body {
 }
 
 .dial-kicker {
-  font-size: 11px;
-  letter-spacing: 0.06em;
+  font-size: 11.5px;
   color: var(--text-secondary);
   user-select: none;
   -webkit-user-select: none;
@@ -285,7 +294,6 @@ body {
 .dial-unit {
   font-size: 11.5px;
   color: var(--text-tertiary);
-  letter-spacing: 0.02em;
 }
 
 /* Minimal hairline rows */
@@ -325,8 +333,7 @@ body {
 
 .row-title {
   font-size: 13.5px;
-  font-weight: 450;
-  letter-spacing: 0.02em;
+  font-weight: 400;
   color: var(--text-primary);
   white-space: nowrap;
 }
@@ -334,7 +341,6 @@ body {
 .row-hint {
   font-size: 11.5px;
   color: var(--text-tertiary);
-  letter-spacing: 0.01em;
 }
 
 /* Compact right-aligned numeric stepper pills */
@@ -414,7 +420,8 @@ input[type="number"]::-webkit-outer-spin-button {
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 12px;
-  font-weight: 450;
+  font-weight: 400;
+  letter-spacing: inherit;
   white-space: nowrap;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
@@ -431,6 +438,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .theme-btn.active {
   background: var(--accent-soft);
   color: var(--text-primary);
+  font-weight: 500;
   box-shadow: var(--rim);
 }
 

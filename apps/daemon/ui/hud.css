@@ -34,7 +34,8 @@ body {
   height: 100%;
   background: transparent;
   overflow: hidden;
-  font-family: "Avenir Next", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -53,7 +54,6 @@ body {
   -webkit-backdrop-filter: blur(28px);
   color: var(--text);
   font-size: 12px;
-  letter-spacing: 0.02em;
 }
 
 .glyph {
@@ -70,7 +70,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
-  font-weight: 450;
+  font-weight: 500;
 }
 
 .defer-btn {
