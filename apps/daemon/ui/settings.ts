@@ -203,6 +203,7 @@ const chk = (id: string) => document.getElementById(id) as HTMLInputElement;
 let currentConfig: Config | null = null;
 let currentDisplays: DisplayInfo[] = [];
 let presentationApps: ResolvedAppInfo[] = [];
+let hiddenUninstalledApps: string[] = [];
 let builtinShieldApps: BuiltinShieldApp[] = [];
 let shieldCatalogOpen = false;
 let latestSnapshot: UiSnapshot | null = null;
@@ -672,7 +673,10 @@ function readNum(id: string, fallback: number): number {
 
 async function persistNow() {
   if (!currentConfig) return;
-  const apps = presentationApps.map((app) => app.bundle_id).filter(Boolean);
+  const apps = [
+    ...presentationApps.map((app) => app.bundle_id).filter(Boolean),
+    ...hiddenUninstalledApps,
+  ];
 
   const next: Config = {
     language: selectedLanguage,
@@ -991,7 +995,9 @@ void listen<UpdateStatus>("updater-status", (ev) => {
 
 void invoke<SettingsPayload>("get_settings_payload").then((payload) => {
   currentDisplays = payload.displays;
-  presentationApps = payload.presentation_app_infos ?? [];
+  const allApps = payload.presentation_app_infos ?? [];
+  presentationApps = allApps.filter((app) => app.installed);
+  hiddenUninstalledApps = allApps.filter((app) => !app.installed).map((app) => app.bundle_id);
   builtinShieldApps = payload.builtin_shield_apps ?? [];
   latestSnapshot = payload.snapshot;
   configPathEl.textContent = payload.config_path;

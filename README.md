@@ -10,6 +10,28 @@
 </p>
 
 <p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/English-141416?style=for-the-badge" alt="English"></a>
+  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87-52525b?style=for-the-badge" alt="简体中文"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/abcdlsj/lull/releases/latest">
+    <img src="https://img.shields.io/github/v/release/abcdlsj/lull?style=flat-square&color=141416&labelColor=27272a" alt="Latest Release">
+  </a>
+  <a href="https://github.com/abcdlsj/lull/releases">
+    <img src="https://img.shields.io/github/downloads/abcdlsj/lull/total?style=flat-square&color=141416&labelColor=27272a" alt="Downloads">
+  </a>
+  <img src="https://img.shields.io/badge/macOS-13%2B%20Apple%20Silicon-141416?style=flat-square&logo=apple&logoColor=white&labelColor=27272a" alt="macOS 13+ Apple Silicon">
+  <img src="https://img.shields.io/badge/Rust-Tauri%20v2-141416?style=flat-square&logo=rust&logoColor=white&labelColor=27272a" alt="Rust + Tauri v2">
+  <a href="https://github.com/abcdlsj/lull/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/abcdlsj/lull/ci.yml?branch=main&style=flat-square&label=CI&labelColor=27272a" alt="CI">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/abcdlsj/lull?style=flat-square&color=141416&labelColor=27272a" alt="MIT License">
+  </a>
+</p>
+
+<p align="center">
   <a href="https://github.com/abcdlsj/lull/releases/latest">Download for macOS</a>
   &nbsp;·&nbsp;
   <a href="#features">Features</a>
@@ -20,7 +42,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/break-overlay.png" width="840" alt="Lull Break Overlay">
+  <img src="assets/screenshots/en/break-overlay.png" width="840" alt="Lull Break Overlay">
 </p>
 
 ---
@@ -32,7 +54,7 @@ Most eye-break apps fail in one of two ways:
 1. **Easy to dismiss on autopilot** — a fixed "Skip" button or single `Esc` press trains you to close breaks in half a second before your eyes ever leave the screen.
 2. **Awkward interruptions during meetings** — plugging into a conference room projector or sharing your screen in a muted call shouldn't flash a full-screen lock in front of your team.
 
-Lull fixes both while staying completely out of your way: **no sound effects, no nagging streaks, no telemetry, and zero background WebViews while you focus**.
+Lull solves both while staying completely out of your way: **no sound effects, no nagging streaks, no telemetry, and zero background WebViews while you focus**.
 
 ---
 
@@ -41,11 +63,11 @@ Lull fixes both while staying completely out of your way: **no sound effects, no
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="assets/screenshots/settings-rhythm.png" alt="Lull Settings - Rhythm"><br>
+      <img src="assets/screenshots/en/settings-rhythm.png" alt="Lull Settings - Rhythm"><br>
       <sub><b>Rhythm &amp; Anti-Habit</b> — Clean cadence controls, light/dark themes, and bilingual UI</sub>
     </td>
     <td width="50%" align="center">
-      <img src="assets/screenshots/settings-shield.png" alt="Lull Settings - Shield"><br>
+      <img src="assets/screenshots/en/settings-shield.png" alt="Lull Settings - Shield"><br>
       <sub><b>Meeting &amp; Casting Shield</b> — Searchable built-in catalog &amp; drag-and-drop fullscreen app icons</sub>
     </td>
   </tr>
@@ -64,7 +86,7 @@ Lull fixes both while staying completely out of your way: **no sound effects, no
 
 ### Built-In Meeting, Casting & Fullscreen Shield
 - **Hardware Mic & Camera Awareness**: Uses native CoreAudio & CoreMediaIO listeners (with a 4-second debounce so brief voice messages don't false-trigger).
-- **48 Built-In Meeting, Casting & Sharing Apps**: Automatically pauses during calls, wireless casting, screen sharing, or screen recording — including **WeCom (企业微信会议 & TCDApp 投屏)**, **Tencent Meeting / VooV**, **Feishu / Lark**, **DingTalk**, **Zoom**, **Microsoft Teams**, **Slack**, **Discord**, **Huawei WeLink / IdeaShare**, **Barco ClickShare**, **MAXHUB**, **LeboCast**, **Chrome / Edge / Arc web sharing**, **OBS**, **Loom**, and more — without falsely pausing when chat windows sit idle in the background.
+- **48 Built-In Meeting, Casting & Sharing Apps**: Automatically pauses during calls, wireless casting, screen sharing, or screen recording — including **WeCom (Meeting & TCDApp Cast)**, **Tencent Meeting / VooV**, **Feishu / Lark**, **DingTalk**, **Zoom**, **Microsoft Teams**, **Slack**, **Discord**, **Huawei WeLink / IdeaShare**, **Barco ClickShare**, **MAXHUB**, **LeboCast**, **Chrome / Edge / Arc web sharing**, **OBS**, **Loom**, and more — without falsely pausing when chat windows sit idle in the background.
 - **Unfamiliar Display & Mirroring Protection**: Instantly pauses on screen mirroring, AirPlay, or any untrusted projector/TV. Trust your desk or home monitor once from the menu bar or Settings.
 - **Post-Meeting Soft Landing**: Gives you a 2.5-minute buffer after a meeting or screen share ends before resuming reminders.
 - **Drag-and-Drop Fullscreen Apps**: Drag any `.app` (Keynote, PowerPoint, video players, games) directly onto Settings — or pick from `/Applications` — to silence breaks whenever those apps run fullscreen, while keeping breaks active during fullscreen coding or browsing.
@@ -95,7 +117,7 @@ Lull fixes both while staying completely out of your way: **no sound effects, no
 All settings are stored in `~/.config/lull/config.toml` and hot-reload automatically on save (see [docs/config.example.toml](docs/config.example.toml)):
 
 ```toml
-language = "zh"        # "zh" or "en"
+language = "en"        # "zh" or "en"
 appearance = "system"  # "system", "light", or "dark"
 
 [schedule]
@@ -150,7 +172,7 @@ lull/
 │   └── daemon/             # Tauri v2 host, menu bar tray, on-demand WebViews & bundled fonts
 ├── assets/
 │   ├── icon/               # App & menu bar template icon generator
-│   └── screenshots/        # Documentation screenshots
+│   └── screenshots/        # EN & ZH documentation screenshots
 └── docs/                   # DESIGN.md & config.example.toml
 ```
 
