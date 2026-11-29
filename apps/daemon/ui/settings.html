@@ -203,6 +203,48 @@
               </label>
             </div>
 
+            <div class="row row-col row-shield-catalog">
+              <div class="row-head">
+                <div class="row-copy">
+                  <span class="row-title" data-i18n="meeting_share_title">会议与屏幕共享</span>
+                  <span class="row-hint" data-i18n="meeting_share_hint">开会、投屏或共享屏幕时自动静默，平时聊天不误触</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="suppress_on_meeting_or_sharing" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="catalog-trigger-bar">
+                <span class="catalog-summary" id="shield-catalog-summary">
+                  已内置自动静默 48 组国内外会议、投屏与共享应用
+                </span>
+                <button
+                  type="button"
+                  class="catalog-toggle-btn"
+                  id="shield-catalog-toggle"
+                  aria-expanded="false"
+                  aria-controls="shield-catalog-drawer"
+                >
+                  <span id="shield-catalog-toggle-label" data-i18n="catalog_view_list">查看列表</span>
+                  <span class="catalog-chevron" aria-hidden="true">▾</span>
+                </button>
+              </div>
+              <div class="catalog-drawer" id="shield-catalog-drawer" hidden>
+                <div class="catalog-search-wrap">
+                  <input
+                    type="search"
+                    id="shield-catalog-search"
+                    class="catalog-search"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="搜索应用，如 企业微信、腾讯会议、Zoom、IdeaShare、Chrome…"
+                  />
+                  <span class="catalog-count" id="shield-catalog-count"></span>
+                </div>
+                <div class="catalog-groups" id="shield-catalog-groups"></div>
+              </div>
+            </div>
+
             <div class="row">
               <div class="row-copy">
                 <span class="row-title" data-i18n="mirror_title">镜像与无线投屏</span>
@@ -245,11 +287,11 @@
           <div class="section-cap" data-i18n="group_displays">受信任工位屏</div>
           <div class="list" id="displays-list"></div>
 
-          <div class="section-cap" data-i18n="group_presentation">全屏演示静默应用</div>
-          <div class="list">
-            <div class="row row-col">
-              <textarea id="presentation_apps" rows="3" spellcheck="false"></textarea>
-              <span class="row-hint" data-i18n="presentation_hint">每行一个 Bundle ID · 不含 IDE 与浏览器</span>
+          <div class="section-cap" data-i18n="group_presentation">全屏时自动静默的应用</div>
+          <div class="app-shelf" id="app-shelf">
+            <div class="app-grid" id="presentation-apps-grid"></div>
+            <div class="app-shelf-hint" id="app-shelf-hint" data-i18n="presentation_hint">
+              仅在这些应用进入全屏时自动静默（如 Keynote 放映、看视频、打游戏）· 拖拽 .app 到此处或点击 + 添加
             </div>
           </div>
         </section>
@@ -272,7 +314,20 @@
           >
             检查更新
           </button>
-          <span class="version-tag" id="version-tag">Lull 0.3.0</span>
+          <span class="version-tag" id="version-tag">Lull 0.4.0</span>
+          <button
+            id="github-btn"
+            class="footer-icon-btn"
+            type="button"
+            title="GitHub · 问题反馈"
+            aria-label="GitHub"
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <path
+                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+              />
+            </svg>
+          </button>
         </div>
       </footer>
     </div>

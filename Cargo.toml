@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2021"
 license = "MIT"
 authors = ["abcdlsj"]
@@ -38,19 +38,28 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] 
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = [
     "NSArray",
+    "NSBundle",
+    "NSData",
     "NSDictionary",
     "NSGeometry",
     "NSNotification",
     "NSObject",
     "NSString",
+    "NSURL",
     "NSUserDefaults",
 ] }
 objc2-app-kit = { version = "0.3", features = [
     "NSApplication",
+    "NSBitmapImageRep",
     "NSColor",
     "NSEvent",
+    "NSGraphicsContext",
+    "NSImage",
+    "NSImageRep",
+    "NSOpenPanel",
     "NSPanel",
     "NSRunningApplication",
+    "NSSavePanel",
     "NSScreen",
     "NSView",
     "NSVisualEffectView",
@@ -73,6 +82,7 @@ objc2-core-graphics = { version = "0.3", features = [
     "CGEventSource",
     "CGEventTypes",
     "CGGeometry",
+    "CGImage",
     "CGWindow",
 ] }
 

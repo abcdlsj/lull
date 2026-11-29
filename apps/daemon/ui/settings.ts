@@ -1,10 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type {
   Appearance,
+  BuiltinShieldApp,
   Config,
   DisplayInfo,
   Language,
+  ResolvedAppInfo,
   SettingsPayload,
   UiSnapshot,
   UnlockMode,
@@ -43,14 +46,31 @@ const I18N: Record<Language, Record<string, string>> = {
     group_shield: "自动静默",
     mic_cam_title: "麦克风与摄像头",
     mic_cam_hint: "音视频通话中自动静默",
+    meeting_share_title: "会议与屏幕共享",
+    meeting_share_hint: "开会、投屏或共享屏幕时自动静默，平时聊天不误触",
+    catalog_view_list: "查看与搜索",
+    catalog_hide_list: "收起列表",
+    catalog_search_placeholder: "搜索应用，如 企业微信、腾讯会议、Zoom、IdeaShare、Chrome…",
+    catalog_empty: "未找到匹配的内置应用 · 如需全屏静默其他软件，可直接拖入下方图标区",
+    cat_meeting: "视频会议",
+    cat_casting: "无线投屏与屏幕共享",
+    cat_im_web: "办公 IM 浮窗与网页共享",
+    cat_record_remote: "录屏演示与远程协助",
     mirror_title: "镜像与无线投屏",
     unfamiliar_title: "陌生外接屏",
     unfamiliar_hint: "未信任大屏或投影即时静默",
     debounce_grace_title: "防抖与会后缓冲",
     debounce_grace_hint: "短语音过滤 / 会后软着陆",
     group_displays: "受信任工位屏",
-    group_presentation: "全屏演示静默应用",
-    presentation_hint: "每行一个 Bundle ID · 不含 IDE 与浏览器",
+    group_presentation: "全屏时自动静默的应用",
+    presentation_hint: "仅在这些应用进入全屏时自动静默（如 Keynote 放映、看视频、打游戏）· 拖拽 .app 到此处或点击 + 添加",
+    presentation_add: "添加应用",
+    presentation_remove: "移除",
+    presentation_drop_active: "松开即可添加到全屏静默列表",
+    badge_app_added: "已添加",
+    badge_app_exists: "已在列表中",
+    badge_app_removed: "已移除",
+    badge_app_invalid: "请拖入 .app 应用程序",
     unit_min_short: "min",
     unit_sec_short: "sec",
     unit_sec: "秒",
@@ -70,6 +90,7 @@ const I18N: Record<Language, Record<string, string>> = {
     badge_update_failed: "检查更新失败",
     badge_updated_to: "已更新至",
     badge_break_wait: "休息结束后可重启更新",
+    github_tooltip: "GitHub · 反馈与建议",
   },
   en: {
     tab_rhythm: "Rhythm",
@@ -101,14 +122,31 @@ const I18N: Record<Language, Record<string, string>> = {
     group_shield: "Automatic Silence",
     mic_cam_title: "Mic & Camera",
     mic_cam_hint: "Silence during calls",
+    meeting_share_title: "Meetings & Screen Sharing",
+    meeting_share_hint: "Auto-silence during calls, casting & screen sharing — idle chat unaffected",
+    catalog_view_list: "View & Search",
+    catalog_hide_list: "Hide List",
+    catalog_search_placeholder: "Search built-in apps (Zoom, WeCom, Teams, Chrome, OBS…)",
+    catalog_empty: "No matching built-in app · drag any .app into the fullscreen shelf below",
+    cat_meeting: "Video Meetings",
+    cat_casting: "Wireless Casting & Screen Sharing",
+    cat_im_web: "IM Floating Bars & Web Meetings",
+    cat_record_remote: "Recording & Remote Desktop",
     mirror_title: "Mirror & AirPlay",
     unfamiliar_title: "Unfamiliar Displays",
     unfamiliar_hint: "Protect projectors & TVs",
     debounce_grace_title: "Debounce & Soft Landing",
     debounce_grace_hint: "Short voice / post-meeting",
     group_displays: "Trusted Desk Displays",
-    group_presentation: "Presentation Apps",
-    presentation_hint: "One Bundle ID per line · IDEs & browsers unaffected",
+    group_presentation: "Fullscreen-Silenced Apps",
+    presentation_hint: "Silence breaks only while these apps are fullscreen (slides, movies, games) · drag .app here or click +",
+    presentation_add: "Add App",
+    presentation_remove: "Remove",
+    presentation_drop_active: "Drop .app to silence during fullscreen",
+    badge_app_added: "Added",
+    badge_app_exists: "Already added",
+    badge_app_removed: "Removed",
+    badge_app_invalid: "Drop a macOS .app bundle",
     unit_min_short: "min",
     unit_sec_short: "sec",
     unit_sec: "s",
@@ -128,17 +166,31 @@ const I18N: Record<Language, Record<string, string>> = {
     badge_update_failed: "Update check failed",
     badge_updated_to: "Updated to",
     badge_break_wait: "Finish break before restarting",
+    github_tooltip: "GitHub · Feedback & Issues",
   },
 };
 
 const statusLine = document.getElementById("status-line") as HTMLSpanElement;
 const configPathEl = document.getElementById("config-path") as HTMLSpanElement;
 const displaysListEl = document.getElementById("displays-list") as HTMLDivElement;
+const appShelfEl = document.getElementById("app-shelf") as HTMLDivElement;
+const presentationGridEl = document.getElementById("presentation-apps-grid") as HTMLDivElement;
+const appShelfHintEl = document.getElementById("app-shelf-hint") as HTMLDivElement;
+const shieldCatalogSummaryEl = document.getElementById("shield-catalog-summary") as HTMLSpanElement;
+const shieldCatalogToggleBtn = document.getElementById("shield-catalog-toggle") as HTMLButtonElement;
+const shieldCatalogToggleLabelEl = document.getElementById(
+  "shield-catalog-toggle-label",
+) as HTMLSpanElement;
+const shieldCatalogDrawerEl = document.getElementById("shield-catalog-drawer") as HTMLDivElement;
+const shieldCatalogSearchEl = document.getElementById("shield-catalog-search") as HTMLInputElement;
+const shieldCatalogCountEl = document.getElementById("shield-catalog-count") as HTMLSpanElement;
+const shieldCatalogGroupsEl = document.getElementById("shield-catalog-groups") as HTMLDivElement;
 const saveMsgEl = document.getElementById("save-msg") as HTMLSpanElement;
 const testBreakBtn = document.getElementById("test-break-btn") as HTMLButtonElement;
 const updatePillEl = document.getElementById("update-pill") as HTMLButtonElement;
 const checkUpdateBtn = document.getElementById("check-update-btn") as HTMLButtonElement;
 const versionTagEl = document.getElementById("version-tag") as HTMLSpanElement;
+const githubBtn = document.getElementById("github-btn") as HTMLButtonElement;
 const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".tab"));
 const segButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".seg-btn"));
 const langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".lang-btn"));
@@ -147,10 +199,12 @@ const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
 const num = (id: string) => document.getElementById(id) as HTMLInputElement;
 const chk = (id: string) => document.getElementById(id) as HTMLInputElement;
-const txt = (id: string) => document.getElementById(id) as HTMLTextAreaElement;
 
 let currentConfig: Config | null = null;
 let currentDisplays: DisplayInfo[] = [];
+let presentationApps: ResolvedAppInfo[] = [];
+let builtinShieldApps: BuiltinShieldApp[] = [];
+let shieldCatalogOpen = false;
 let latestSnapshot: UiSnapshot | null = null;
 let selectedLanguage: Language = "zh";
 let selectedAppearance: Appearance = "system";
@@ -203,7 +257,11 @@ function applyLanguage(lang: Language) {
     statusLine.textContent = formatStatus({ ...latestSnapshot, language: lang });
   }
   renderDisplays();
+  renderPresentationApps();
+  renderBuiltinShieldCatalog();
   renderUpdateControls();
+  githubBtn.title = t("github_tooltip");
+  githubBtn.setAttribute("aria-label", t("github_tooltip"));
 }
 
 let activeTab: "rhythm" | "shield" = "rhythm";
@@ -250,6 +308,38 @@ for (const btn of segButtons) {
   });
 }
 
+function formatSuppressionReason(
+  reason: { kind: string; detail?: string },
+  en: boolean,
+): string {
+  switch (reason.kind) {
+    case "mic_or_camera":
+      return en ? "Call / Mic Active" : "音视频通话中";
+    case "display_mirrored":
+      return en ? "Screen Mirroring" : "屏幕镜像投屏中";
+    case "air_play_active":
+      return en ? "AirPlay Casting" : "无线投屏中";
+    case "unfamiliar_display":
+      return en
+        ? `Unfamiliar Display${reason.detail ? ` (${reason.detail})` : ""}`
+        : `陌生外接屏${reason.detail ? `（${reason.detail}）` : ""}`;
+    case "meeting_window":
+      return en ? "Meeting in Progress" : "线上会议进行中";
+    case "screen_sharing":
+      return en ? "Screen Sharing" : "屏幕共享中";
+    case "presentation_app":
+      return en ? "Presenting" : "演示放映中";
+    case "system_dnd":
+      return en ? "Do Not Disturb" : "系统勿扰已开启";
+    case "manual_pause":
+      return en ? "Paused" : "已手动暂停";
+    case "paused_until_display_disconnect":
+      return en ? "Paused Until Display Unplugs" : "暂停至外接屏断开";
+    default:
+      return en ? "Silenced" : "防打扰静默中";
+  }
+}
+
 function formatStatus(snap: UiSnapshot): string {
   const en = snap.language === "en";
   switch (snap.phase) {
@@ -271,8 +361,14 @@ function formatStatus(snap: UiSnapshot): string {
       return en
         ? `Resting eyes · ${snap.break_remaining_sec}s left`
         : `休息中 · 剩余 ${snap.break_remaining_sec}s`;
-    case "suppressed":
-      return en ? "Shield active · silently paused" : "静默保护已生效";
+    case "suppressed": {
+      const primary = snap.suppression_reasons[0];
+      if (!primary) {
+        return en ? "Shield active · silently paused" : "静默保护已生效";
+      }
+      const label = formatSuppressionReason(primary, en);
+      return en ? `Shield active · ${label}` : `静默保护 · ${label}`;
+    }
     case "post_suppression_grace":
       return en
         ? `Soft landing · ${snap.grace_remaining_sec}s`
@@ -296,15 +392,221 @@ function populateForm(cfg: Config) {
   syncSegmented(cfg.anti_habit.unlock_mode);
 
   chk("suppress_on_mic_or_camera").checked = cfg.suppression.suppress_on_mic_or_camera;
+  chk("suppress_on_meeting_or_sharing").checked = cfg.suppression.suppress_on_meeting_or_sharing;
   chk("suppress_on_mirror_or_airplay").checked = cfg.suppression.suppress_on_mirror_or_airplay;
   chk("suppress_on_unfamiliar_display").checked = cfg.suppression.suppress_on_unfamiliar_display;
   num("mic_debounce_sec").value = String(cfg.suppression.mic_debounce_sec);
   num("post_meeting_grace_sec").value = String(cfg.suppression.post_meeting_grace_sec);
-  txt("presentation_apps").value = cfg.suppression.presentation_apps.join("\n");
 
   applyAppearance(cfg.appearance);
   applyLanguage(cfg.language);
 }
+
+function appMonogram(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return "A";
+  const chars = Array.from(trimmed);
+  if (/[\u4e00-\u9fff]/.test(chars[0])) {
+    return chars[0];
+  }
+  return chars.slice(0, 2).join("").toUpperCase();
+}
+
+function renderPresentationApps() {
+  presentationGridEl.innerHTML = "";
+
+  for (const app of presentationApps) {
+    const tile = document.createElement("div");
+    tile.className = "app-tile";
+    tile.title = `${app.name} · ${app.bundle_id}`;
+
+    const iconWrap = document.createElement("div");
+    iconWrap.className = "app-icon-wrap";
+    if (app.icon_data_url) {
+      const img = document.createElement("img");
+      img.className = "app-icon";
+      img.src = app.icon_data_url;
+      img.alt = app.name;
+      img.draggable = false;
+      iconWrap.append(img);
+    } else {
+      const fallback = document.createElement("div");
+      fallback.className = "app-icon-fallback";
+      fallback.textContent = appMonogram(app.name);
+      iconWrap.append(fallback);
+    }
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "app-name";
+    nameEl.textContent = app.name;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "app-remove";
+    removeBtn.title = `${t("presentation_remove")} ${app.name}`;
+    removeBtn.setAttribute("aria-label", `${t("presentation_remove")} ${app.name}`);
+    removeBtn.textContent = "×";
+    removeBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      presentationApps = presentationApps.filter(
+        (item) => item.bundle_id.toLowerCase() !== app.bundle_id.toLowerCase(),
+      );
+      renderPresentationApps();
+      scheduleAutoSave(0);
+      flashBadge(`${t("badge_app_removed")} ${app.name}`);
+    });
+
+    tile.append(iconWrap, nameEl, removeBtn);
+    presentationGridEl.append(tile);
+  }
+
+  const addTile = document.createElement("button");
+  addTile.type = "button";
+  addTile.className = "app-add-tile";
+  addTile.title = t("presentation_add");
+  addTile.setAttribute("aria-label", t("presentation_add"));
+
+  const addBox = document.createElement("span");
+  addBox.className = "app-add-box";
+  addBox.textContent = "+";
+
+  const addLabel = document.createElement("span");
+  addLabel.className = "app-name";
+  addLabel.textContent = t("presentation_add");
+
+  addTile.append(addBox, addLabel);
+  addTile.addEventListener("click", () => {
+    void handlePickApps();
+  });
+  presentationGridEl.append(addTile);
+}
+
+function mergeResolvedApps(incoming: ResolvedAppInfo[], switchToShield: boolean) {
+  if (incoming.length === 0) {
+    flashBadge(t("badge_app_invalid"));
+    return;
+  }
+  const added: ResolvedAppInfo[] = [];
+  for (const info of incoming) {
+    const exists = presentationApps.some(
+      (item) => item.bundle_id.toLowerCase() === info.bundle_id.toLowerCase(),
+    );
+    if (!exists) {
+      presentationApps.push(info);
+      added.push(info);
+    }
+  }
+  if (switchToShield) {
+    selectTab("shield");
+  }
+  if (added.length === 0) {
+    flashBadge(t("badge_app_exists"));
+    return;
+  }
+  renderPresentationApps();
+  scheduleAutoSave(0);
+  if (added.length === 1) {
+    flashBadge(`${t("badge_app_added")} ${added[0].name}`);
+  } else {
+    flashBadge(
+      selectedLanguage === "en"
+        ? `Added ${added.length} apps`
+        : `已添加 ${added.length} 个应用`,
+    );
+  }
+}
+
+async function handlePickApps() {
+  try {
+    const picked = await invoke<ResolvedAppInfo[]>("pick_presentation_apps");
+    if (picked.length > 0) {
+      mergeResolvedApps(picked, false);
+    }
+  } catch (err) {
+    flashBadge(`${t("badge_failed")}: ${String(err)}`);
+  }
+}
+
+function setDragOverState(active: boolean) {
+  appShelfEl.classList.toggle("drag-over", active);
+  appShelfHintEl.textContent = active ? t("presentation_drop_active") : t("presentation_hint");
+}
+
+const CATALOG_CATEGORY_ORDER = ["meeting", "casting", "im_web", "record_remote"] as const;
+
+function renderBuiltinShieldCatalog() {
+  const en = selectedLanguage === "en";
+  const total = builtinShieldApps.length;
+
+  shieldCatalogSummaryEl.textContent = en
+    ? `Already shielding ${total} built-in meeting, casting & sharing apps`
+    : `已内置自动屏蔽 ${total} 组国内外会议、投屏与共享应用`;
+  shieldCatalogToggleLabelEl.textContent = shieldCatalogOpen
+    ? t("catalog_hide_list")
+    : t("catalog_view_list");
+  shieldCatalogToggleBtn.setAttribute("aria-expanded", String(shieldCatalogOpen));
+  shieldCatalogDrawerEl.hidden = !shieldCatalogOpen;
+  shieldCatalogSearchEl.placeholder = t("catalog_search_placeholder");
+
+  const query = shieldCatalogSearchEl.value.trim().toLowerCase();
+  const filtered = query
+    ? builtinShieldApps.filter((app) => {
+        const hay = `${app.name_zh} ${app.name_en} ${app.keywords}`.toLowerCase();
+        return hay.includes(query);
+      })
+    : builtinShieldApps;
+
+  shieldCatalogCountEl.textContent = query
+    ? `${filtered.length} / ${total}`
+    : en
+      ? `${total} apps`
+      : `${total} 组`;
+
+  shieldCatalogGroupsEl.innerHTML = "";
+  if (filtered.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "catalog-empty";
+    empty.textContent = t("catalog_empty");
+    shieldCatalogGroupsEl.append(empty);
+    return;
+  }
+
+  for (const cat of CATALOG_CATEGORY_ORDER) {
+    const items = filtered.filter((app) => app.category === cat);
+    if (items.length === 0) continue;
+
+    const group = document.createElement("div");
+    group.className = "catalog-group";
+
+    const title = document.createElement("div");
+    title.className = "catalog-group-title";
+    title.textContent = t(`cat_${cat}`);
+
+    const pills = document.createElement("div");
+    pills.className = "catalog-pills";
+    for (const item of items) {
+      const pill = document.createElement("span");
+      pill.className = "catalog-pill";
+      pill.textContent = en ? item.name_en : item.name_zh;
+      pills.append(pill);
+    }
+
+    group.append(title, pills);
+    shieldCatalogGroupsEl.append(group);
+  }
+}
+
+shieldCatalogToggleBtn.addEventListener("click", () => {
+  shieldCatalogOpen = !shieldCatalogOpen;
+  renderBuiltinShieldCatalog();
+  if (shieldCatalogOpen) {
+    shieldCatalogSearchEl.focus();
+  }
+});
+
+shieldCatalogSearchEl.addEventListener("input", () => {
+  renderBuiltinShieldCatalog();
+});
 
 function renderDisplays() {
   if (!currentConfig) return;
@@ -370,10 +672,7 @@ function readNum(id: string, fallback: number): number {
 
 async function persistNow() {
   if (!currentConfig) return;
-  const apps = txt("presentation_apps")
-    .value.split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const apps = presentationApps.map((app) => app.bundle_id).filter(Boolean);
 
   const next: Config = {
     language: selectedLanguage,
@@ -396,6 +695,7 @@ async function persistNow() {
     suppression: {
       suppress_on_mic_or_camera: chk("suppress_on_mic_or_camera").checked,
       mic_debounce_sec: readNum("mic_debounce_sec", 4),
+      suppress_on_meeting_or_sharing: chk("suppress_on_meeting_or_sharing").checked,
       suppress_on_mirror_or_airplay: chk("suppress_on_mirror_or_airplay").checked,
       suppress_on_unfamiliar_display: chk("suppress_on_unfamiliar_display").checked,
       post_meeting_grace_sec: readNum("post_meeting_grace_sec", 150),
@@ -440,7 +740,7 @@ const SMART_AUTO_RESTART_WINDOW_MS = 8_000;
 const RECENT_INPUT_GUARD_MS = 2_000;
 
 let updateStatus: UpdateStatus = {
-  current: "0.3.0",
+  current: "0.4.0",
   available: false,
   state: "idle",
   progress: 0,
@@ -648,11 +948,36 @@ for (const el of Array.from(document.querySelectorAll<HTMLInputElement>("input[t
   el.addEventListener("change", () => scheduleAutoSave(0));
 }
 
-txt("presentation_apps").addEventListener("input", () => scheduleAutoSave(520));
-txt("presentation_apps").addEventListener("blur", () => scheduleAutoSave(0));
+void getCurrentWebview()
+  .onDragDropEvent((event) => {
+    const kind = event.payload.type;
+    if (kind === "enter" || kind === "over") {
+      if (activeTab === "shield") {
+        setDragOverState(true);
+      }
+      return;
+    }
+    if (kind === "leave") {
+      setDragOverState(false);
+      return;
+    }
+    if (kind === "drop") {
+      setDragOverState(false);
+      const paths = event.payload.paths;
+      if (paths.length === 0) return;
+      void invoke<ResolvedAppInfo[]>("resolve_dropped_apps", { paths })
+        .then((resolved) => mergeResolvedApps(resolved, true))
+        .catch((err) => flashBadge(`${t("badge_failed")}: ${String(err)}`));
+    }
+  })
+  .catch(() => {});
 
 testBreakBtn.addEventListener("click", () => {
   void invoke("trigger_break_now", { kind: "micro" });
+});
+
+githubBtn.addEventListener("click", () => {
+  void invoke("open_github_repo").catch((err) => flashBadge(String(err)));
 });
 
 void listen<UiSnapshot>("lull://snapshot", (ev) => {
@@ -666,6 +991,8 @@ void listen<UpdateStatus>("updater-status", (ev) => {
 
 void invoke<SettingsPayload>("get_settings_payload").then((payload) => {
   currentDisplays = payload.displays;
+  presentationApps = payload.presentation_app_infos ?? [];
+  builtinShieldApps = payload.builtin_shield_apps ?? [];
   latestSnapshot = payload.snapshot;
   configPathEl.textContent = payload.config_path;
   populateForm(payload.config);

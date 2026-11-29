@@ -208,11 +208,13 @@ impl SuppressionTracker {
         }
 
         // 4. Meeting window / screen-sharing overlay heuristics
-        if signals.screen_sharing_active {
-            reasons.push(SuppressionReason::ScreenSharing);
-        }
-        if signals.meeting_window_active {
-            reasons.push(SuppressionReason::MeetingWindow);
+        if config.suppression.suppress_on_meeting_or_sharing {
+            if signals.screen_sharing_active {
+                reasons.push(SuppressionReason::ScreenSharing);
+            }
+            if signals.meeting_window_active {
+                reasons.push(SuppressionReason::MeetingWindow);
+            }
         }
 
         // 5. Presentation apps (strictly allowlisted, never general fullscreen IDEs/browsers)

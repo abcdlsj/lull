@@ -114,11 +114,36 @@ impl DaemonState {
     }
 }
 
+#[cfg(target_os = "macos")]
+use lull_platform_macos::apps::ResolvedAppInfo;
+#[cfg(target_os = "macos")]
+use lull_platform_macos::window::BuiltinShieldApp;
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Debug, Clone, Serialize)]
+struct ResolvedAppInfo {
+    bundle_id: String,
+    name: String,
+    icon_data_url: Option<String>,
+    installed: bool,
+}
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Debug, Clone, Serialize)]
+struct BuiltinShieldApp {
+    name_zh: &'static str,
+    name_en: &'static str,
+    category: &'static str,
+    keywords: &'static str,
+}
+
 #[derive(Debug, Serialize)]
 struct SettingsPayload {
     config: Config,
     config_path: String,
     displays: Vec<DisplayInfo>,
+    presentation_app_infos: Vec<ResolvedAppInfo>,
+    builtin_shield_apps: Vec<BuiltinShieldApp>,
     snapshot: UiSnapshot,
 }
 
@@ -184,11 +209,68 @@ fn claim_overlay_focus(app: AppHandle) {
 #[tauri::command]
 fn get_settings_payload(state: tauri::State<'_, DaemonState>) -> SettingsPayload {
     let config = state.fsm.lock().config().clone();
+    #[cfg(target_os = "macos")]
+    let presentation_app_infos =
+        lull_platform_macos::apps::resolve_apps_by_bundle_ids(&config.suppression.presentation_apps);
+    #[cfg(not(target_os = "macos"))]
+    let presentation_app_infos = config
+        .suppression
+        .presentation_apps
+        .iter()
+        .map(|bid| ResolvedAppInfo {
+            bundle_id: bid.clone(),
+            name: bid.rsplit('.').next().unwrap_or(bid).to_string(),
+            icon_data_url: None,
+            installed: false,
+        })
+        .collect();
+
+    #[cfg(target_os = "macos")]
+    let builtin_shield_apps = lull_platform_macos::window::builtin_shield_apps().to_vec();
+    #[cfg(not(target_os = "macos"))]
+    let builtin_shield_apps = Vec::new();
+
     SettingsPayload {
         config,
         config_path: state.config_path.display().to_string(),
         displays: state.platform.list_displays(),
+        presentation_app_infos,
+        builtin_shield_apps,
         snapshot: state.snapshot(),
+    }
+}
+
+#[tauri::command]
+fn resolve_dropped_apps(paths: Vec<String>) -> Vec<ResolvedAppInfo> {
+    #[cfg(target_os = "macos")]
+    {
+        lull_platform_macos::apps::resolve_apps_from_paths(&paths)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = paths;
+        Vec::new()
+    }
+}
+
+#[tauri::command]
+async fn pick_presentation_apps(app: AppHandle) -> Result<Vec<ResolvedAppInfo>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let (tx, rx) = mpsc::channel();
+        app.run_on_main_thread(move || {
+            let picked = lull_platform_macos::apps::pick_apps_on_main_thread();
+            let _ = tx.send(picked);
+        })
+        .map_err(|e| e.to_string())?;
+        tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or_default())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(Vec::new())
     }
 }
 
@@ -364,6 +446,23 @@ fn updater_open_release_url(state: tauri::State<'_, DaemonState>) -> Result<(), 
     state.updater.open_release_url()
 }
 
+#[tauri::command]
+fn open_github_repo() -> Result<(), String> {
+    const REPO_URL: &str = "https://github.com/abcdlsj/lull";
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(REPO_URL)
+            .spawn()
+            .map_err(|e| format!("failed to open GitHub URL: {e}"))?;
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err(format!("Open {REPO_URL} in your browser"))
+    }
+}
+
 fn start_config_watcher(app: AppHandle, config_path: PathBuf) -> Option<RecommendedWatcher> {
     let watch_dir = config_path.parent()?.to_path_buf();
     let target_name = config_path.file_name()?.to_os_string();
@@ -537,6 +636,8 @@ pub fn run() {
             trigger_break_now,
             claim_overlay_focus,
             get_settings_payload,
+            resolve_dropped_apps,
+            pick_presentation_apps,
             save_config,
             trust_display,
             untrust_display,
@@ -546,6 +647,7 @@ pub fn run() {
             updater_commit_restart,
             updater_take_handoff,
             updater_open_release_url,
+            open_github_repo,
         ])
         .setup(move |app| {
             #[cfg(target_os = "macos")]

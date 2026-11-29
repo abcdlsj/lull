@@ -22,6 +22,7 @@ unlock_mode = "random_keys"     # "random_keys" (dynamic letter sequence) or "ho
 [suppression]
 suppress_on_mic_or_camera = true
 mic_debounce_sec = 4            # Ignore transient mic/dictation activations shorter than 4s
+suppress_on_meeting_or_sharing = true  # Auto-silence during built-in meeting, casting & screen-sharing apps
 suppress_on_mirror_or_airplay = true
 suppress_on_unfamiliar_display = true  # Auto-suppress on unknown projectors / conference displays
 post_meeting_grace_sec = 150    # 2.5 minutes soft landing after meeting or projection ends

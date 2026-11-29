@@ -94,6 +94,7 @@ impl Default for AntiHabitConfig {
 pub struct SuppressionConfig {
     pub suppress_on_mic_or_camera: bool,
     pub mic_debounce_sec: u32,
+    pub suppress_on_meeting_or_sharing: bool,
     pub suppress_on_mirror_or_airplay: bool,
     pub suppress_on_unfamiliar_display: bool,
     pub post_meeting_grace_sec: u32,
@@ -106,6 +107,7 @@ impl Default for SuppressionConfig {
         Self {
             suppress_on_mic_or_camera: true,
             mic_debounce_sec: 4,
+            suppress_on_meeting_or_sharing: true,
             suppress_on_mirror_or_airplay: true,
             suppress_on_unfamiliar_display: true,
             post_meeting_grace_sec: 150,

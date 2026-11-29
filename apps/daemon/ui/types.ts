@@ -93,6 +93,7 @@ export interface Config {
   suppression: {
     suppress_on_mic_or_camera: boolean;
     mic_debounce_sec: number;
+    suppress_on_meeting_or_sharing: boolean;
     suppress_on_mirror_or_airplay: boolean;
     suppress_on_unfamiliar_display: boolean;
     post_meeting_grace_sec: number;
@@ -101,10 +102,26 @@ export interface Config {
   };
 }
 
+export interface ResolvedAppInfo {
+  bundle_id: string;
+  name: string;
+  icon_data_url: string | null;
+  installed: boolean;
+}
+
+export interface BuiltinShieldApp {
+  name_zh: string;
+  name_en: string;
+  category: "meeting" | "casting" | "im_web" | "record_remote" | string;
+  keywords: string;
+}
+
 export interface SettingsPayload {
   config: Config;
   config_path: string;
   displays: DisplayInfo[];
+  presentation_app_infos: ResolvedAppInfo[];
+  builtin_shield_apps: BuiltinShieldApp[];
   snapshot: UiSnapshot;
 }
 
