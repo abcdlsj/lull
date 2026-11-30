@@ -1,7 +1,7 @@
 use core::ffi::c_void;
 use lull_platform_api::DisplayInfo;
 use objc2::runtime::AnyObject;
-use objc2::{class, msg_send};
+use objc2::{class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSAutoresizingMaskOptions, NSColor,
     NSRunningApplication, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
@@ -65,6 +65,16 @@ pub fn restore_previous_frontmost_app() {
     let pid = PREVIOUS_APP_PID.swap(0, Ordering::SeqCst);
     if pid > 0 {
         if let Some(app) = NSRunningApplication::runningApplicationWithProcessIdentifier(pid) {
+            if let Some(mtm) = MainThreadMarker::new() {
+                let ns_app = NSApplication::sharedApplication(mtm);
+                unsafe {
+                    let can_yield: bool =
+                        msg_send![&*ns_app, respondsToSelector: sel!(yieldActivationToApplication:)];
+                    if can_yield {
+                        let _: () = msg_send![&*ns_app, yieldActivationToApplication: &*app];
+                    }
+                }
+            }
             #[allow(deprecated)]
             let opts = NSApplicationActivationOptions::ActivateIgnoringOtherApps;
             let _ = app.activateWithOptions(opts);
@@ -133,8 +143,13 @@ fn attach_vibrancy(win: &NSWindow, material: NSVisualEffectMaterial, corner_radi
 pub unsafe fn activate_app_and_focus_window(ns_window_ptr: *mut c_void) {
     let mtm = MainThreadMarker::new_unchecked();
     let app = NSApplication::sharedApplication(mtm);
-    #[allow(deprecated)]
-    app.activateIgnoringOtherApps(true);
+    let responds_activate: bool = msg_send![&*app, respondsToSelector: sel!(activate)];
+    if responds_activate {
+        let _: () = msg_send![&*app, activate];
+    } else {
+        #[allow(deprecated)]
+        app.activateIgnoringOtherApps(true);
+    }
     if !ns_window_ptr.is_null() {
         let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
         win.makeKeyAndOrderFront(None);
