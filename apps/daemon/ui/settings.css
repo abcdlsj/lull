@@ -72,12 +72,13 @@ html:lang(zh-CN) body {
   flex-direction: column;
 }
 
-/* Native overlay titlebar */
+/* Native overlay titlebar: symmetric padding + min 70px side columns keep tabs dead-center
+   while clearing macOS 26 traffic lights (right edge ~76pt -> 90px total left clearance). */
 .titlebar {
   height: 56px;
-  padding: 0 26px 0 86px;
+  padding: 0 20px;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(70px, 1fr) auto minmax(70px, 1fr);
   align-items: center;
   border-bottom: 0.5px solid var(--divider);
   flex-shrink: 0;

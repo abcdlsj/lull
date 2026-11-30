@@ -430,6 +430,7 @@ pub fn open_settings_window_with_geometry(
             #[cfg(target_os = "macos")]
             if let Ok(ptr) = win.ns_window() {
                 unsafe {
+                    lull_platform_macos::panel::install_settings_traffic_light_keeper(ptr);
                     lull_platform_macos::panel::activate_app_and_focus_window(ptr);
                 }
             }
@@ -478,6 +479,7 @@ pub fn open_settings_window_with_geometry(
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
                     unsafe {
+                        lull_platform_macos::panel::install_settings_traffic_light_keeper(ptr);
                         lull_platform_macos::panel::activate_app_and_focus_window(ptr);
                     }
                 }
