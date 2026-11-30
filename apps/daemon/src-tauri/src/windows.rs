@@ -15,11 +15,19 @@ pub fn broadcast_snapshot(app: &AppHandle, snap: &UiSnapshot) {
 }
 
 /// Lazily creates or updates the non-activating top Pre-Break HUD capsule.
+/// Built hidden (`visible(false)`) and revealed after the first snapshot paints via `reveal_hud`
+/// (with a short Rust fallback timer so it never stalls).
 pub fn show_pre_break_hud(app: &AppHandle, snap: &UiSnapshot) {
     let app_clone = app.clone();
     let snap_clone = snap.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(win) = app_clone.get_webview_window(HUD_LABEL) {
+            #[cfg(target_os = "macos")]
+            if let Ok(ptr) = win.ns_window() {
+                unsafe {
+                    lull_platform_macos::panel::sync_window_appearance(ptr, snap_clone.appearance);
+                }
+            }
             let _ = win.emit("lull://snapshot", &snap_clone);
             return;
         }
@@ -42,20 +50,57 @@ pub fn show_pre_break_hud(app: &AppHandle, snap: &UiSnapshot) {
         .always_on_top(true)
         .skip_taskbar(true)
         .focused(false)
-        .visible(true);
+        .visible(false);
 
         match builder.build() {
             Ok(win) => {
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
                     unsafe {
-                        lull_platform_macos::panel::configure_pre_break_hud(ptr, &display);
+                        lull_platform_macos::panel::configure_pre_break_hud(
+                            ptr,
+                            &display,
+                            snap_clone.appearance,
+                        );
                     }
                 }
                 let _ = win.emit("lull://snapshot", &snap_clone);
+
+                // Safety fallback: reveal promptly if WebView hasn't invoked `reveal_hud` yet.
+                let fallback_app = app_clone.clone();
+                thread::Builder::new()
+                    .name("lull-hud-reveal-fallback".into())
+                    .spawn(move || {
+                        thread::sleep(Duration::from_millis(350));
+                        if let Some(hud) = fallback_app.get_webview_window(HUD_LABEL) {
+                            if !hud.is_visible().unwrap_or(true) {
+                                reveal_pre_break_hud(&fallback_app);
+                            }
+                        }
+                    })
+                    .ok();
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to create pre-break HUD window");
+            }
+        }
+    });
+}
+
+/// Reveals the hidden Pre-Break HUD capsule without activating Lull or stealing IME/editor focus.
+pub fn reveal_pre_break_hud(app: &AppHandle) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = app_clone.get_webview_window(HUD_LABEL) {
+            #[cfg(target_os = "macos")]
+            if let Ok(ptr) = win.ns_window() {
+                unsafe {
+                    lull_platform_macos::panel::reveal_pre_break_hud(ptr);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = win.show();
             }
         }
     });
@@ -130,7 +175,7 @@ fn ensure_overlays_built_on_main(app: &AppHandle) -> (Vec<DisplayInfo>, u32, boo
             .always_on_top(true)
             .skip_taskbar(true)
             .focused(false)
-            .visible(true);
+            .visible(false);
 
         match builder.build() {
             Ok(win) => {
@@ -180,7 +225,6 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
             if let (Some(win), Some(disp)) = (app_reveal.get_webview_window(label), displays.get(idx))
             {
                 let is_primary = disp.display_id == primary_id;
-                let _ = win.show();
                 let _ = win.emit("lull://snapshot", &snap_reveal);
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
@@ -193,15 +237,19 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
                         );
                     }
                 }
-                if is_primary {
-                    let _ = win.set_focus();
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let _ = win.show();
+                    if is_primary {
+                        let _ = win.set_focus();
+                    }
                 }
             }
         }
     });
 
     // Re-assert keyboard focus on the primary overlay after NSMenu dismissal / initial
-    // WKWebView navigation so unlock keystrokes work immediately without a click.
+    // WKWebView navigation only if it is not already active and key.
     let app_focus = app.clone();
     thread::Builder::new()
         .name("lull-focus-assert".into())
@@ -212,7 +260,7 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
                 if state.overlay_gen.load(Ordering::SeqCst) != gen {
                     return;
                 }
-                focus_primary_overlay(&app_focus);
+                focus_primary_overlay_internal(&app_focus, true);
             }
         })
         .ok();
@@ -240,6 +288,10 @@ pub fn reveal_overlays_with_watchdog(app: &AppHandle, snap: &UiSnapshot, watchdo
 
 /// Claims macOS key focus and WKWebView first-responder status on the primary overlay window.
 pub fn focus_primary_overlay(app: &AppHandle) {
+    focus_primary_overlay_internal(app, false);
+}
+
+fn focus_primary_overlay_internal(app: &AppHandle, only_if_needed: bool) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
         let state = app_clone.state::<DaemonState>();
@@ -268,10 +320,19 @@ pub fn focus_primary_overlay(app: &AppHandle) {
                 #[cfg(target_os = "macos")]
                 if let Ok(ptr) = win.ns_window() {
                     unsafe {
-                        lull_platform_macos::panel::focus_overlay_webview(ptr);
+                        if only_if_needed {
+                            let _ =
+                                lull_platform_macos::panel::focus_overlay_webview_if_needed(ptr);
+                        } else {
+                            lull_platform_macos::panel::focus_overlay_webview(ptr);
+                        }
                     }
                 }
-                let _ = win.set_focus();
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let _ = only_if_needed;
+                    let _ = win.set_focus();
+                }
             }
         }
     });
@@ -398,12 +459,42 @@ fn tauri_theme(appearance: lull_core::Appearance) -> Option<tauri::Theme> {
     }
 }
 
-/// Applies the configured Light / Dark / System window theme to the open Settings window.
+/// Applies the configured Light / Dark / System window theme to the open Settings & HUD windows.
 pub fn sync_settings_theme(app: &AppHandle, appearance: lull_core::Appearance) {
     let app_clone = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(win) = app_clone.get_webview_window(SETTINGS_LABEL) {
             let _ = win.set_theme(tauri_theme(appearance));
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(hud) = app_clone.get_webview_window(HUD_LABEL) {
+            if let Ok(ptr) = hud.ns_window() {
+                unsafe {
+                    lull_platform_macos::panel::sync_window_appearance(ptr, appearance);
+                }
+            }
+        }
+    });
+}
+
+/// Reveals and focuses the Settings window cleanly once its first themed frame has painted.
+pub fn reveal_settings_window(app: &AppHandle) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(win) = app_clone.get_webview_window(SETTINGS_LABEL) {
+            #[cfg(target_os = "macos")]
+            if let Ok(ptr) = win.ns_window() {
+                unsafe {
+                    lull_platform_macos::panel::install_settings_traffic_light_keeper(ptr);
+                    lull_platform_macos::panel::activate_app_and_focus_window(ptr);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
         }
     });
 }
@@ -425,8 +516,6 @@ pub fn open_settings_window_with_geometry(
         let appearance = app_clone.state::<DaemonState>().fsm.lock().config().appearance;
         if let Some(win) = app_clone.get_webview_window(SETTINGS_LABEL) {
             let _ = win.set_theme(tauri_theme(appearance));
-            let _ = win.show();
-            let _ = win.unminimize();
             #[cfg(target_os = "macos")]
             if let Ok(ptr) = win.ns_window() {
                 unsafe {
@@ -434,7 +523,12 @@ pub fn open_settings_window_with_geometry(
                     lull_platform_macos::panel::activate_app_and_focus_window(ptr);
                 }
             }
-            let _ = win.set_focus();
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
             return;
         }
         #[allow(unused_mut)]
@@ -448,7 +542,7 @@ pub fn open_settings_window_with_geometry(
         .min_inner_size(580.0, 560.0)
         .resizable(true)
         .theme(tauri_theme(appearance))
-        .visible(true);
+        .visible(false);
 
         if let Some(geom) = geometry.as_ref() {
             builder = builder
@@ -467,6 +561,12 @@ pub fn open_settings_window_with_geometry(
 
         match builder.build() {
             Ok(win) => {
+                #[cfg(target_os = "macos")]
+                if let Ok(ptr) = win.ns_window() {
+                    unsafe {
+                        lull_platform_macos::panel::install_settings_traffic_light_keeper(ptr);
+                    }
+                }
                 if let Some(geom) = geometry.as_ref() {
                     if geom.maximized {
                         let _ = win.maximize();
@@ -475,15 +575,20 @@ pub fn open_settings_window_with_geometry(
                         let _ = win.set_fullscreen(true);
                     }
                 }
-                let _ = win.show();
-                #[cfg(target_os = "macos")]
-                if let Ok(ptr) = win.ns_window() {
-                    unsafe {
-                        lull_platform_macos::panel::install_settings_traffic_light_keeper(ptr);
-                        lull_platform_macos::panel::activate_app_and_focus_window(ptr);
-                    }
-                }
-                let _ = win.set_focus();
+
+                // Safety fallback: reveal Settings even if the WebView ever stalls before `reveal_settings`.
+                let fallback_app = app_clone.clone();
+                thread::Builder::new()
+                    .name("lull-settings-reveal-fallback".into())
+                    .spawn(move || {
+                        thread::sleep(Duration::from_millis(600));
+                        if let Some(settings) = fallback_app.get_webview_window(SETTINGS_LABEL) {
+                            if !settings.is_visible().unwrap_or(true) {
+                                reveal_settings_window(&fallback_app);
+                            }
+                        }
+                    })
+                    .ok();
             }
             Err(e) => {
                 tracing::error!(error = %e, "failed to create settings window");

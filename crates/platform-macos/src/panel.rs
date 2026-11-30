@@ -1,16 +1,17 @@
 use core::ffi::c_void;
+use lull_core::Appearance;
 use lull_platform_api::DisplayInfo;
 use objc2::ffi::{
     objc_getAssociatedObject, objc_setAssociatedObject, OBJC_ASSOCIATION_RETAIN_NONATOMIC,
 };
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
+use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject};
 use objc2::{class, define_class, msg_send, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSAutoresizingMaskOptions, NSColor,
-    NSRunningApplication, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectState,
-    NSVisualEffectView, NSWindow, NSWindowButton, NSWindowCollectionBehavior, NSWindowOrderingMode,
-    NSWindowStyleMask, NSWorkspace,
+    NSRunningApplication, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+    NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowAnimationBehavior, NSWindowButton,
+    NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_foundation::{
     MainThreadMarker, NSNotification, NSNotificationCenter, NSPoint, NSRect, NSSize, NSString,
@@ -311,6 +312,103 @@ fn cg_rect_to_appkit_rect(x: f64, y: f64, w: f64, h: f64) -> NSRect {
     NSRect::new(NSPoint::new(x, appkit_y), NSSize::new(w, h))
 }
 
+fn rect_approx_eq(a: NSRect, b: NSRect, eps: f64) -> bool {
+    (a.origin.x - b.origin.x).abs() <= eps
+        && (a.origin.y - b.origin.y).abs() <= eps
+        && (a.size.width - b.size.width).abs() <= eps
+        && (a.size.height - b.size.height).abs() <= eps
+}
+
+/// Canonical Space/Fullscreen collection behavior so HUD and Break Overlays float over
+/// regular desktops and native fullscreen Spaces without triggering Space switches.
+pub(crate) fn floating_collection_behavior() -> NSWindowCollectionBehavior {
+    NSWindowCollectionBehavior::CanJoinAllSpaces
+        | NSWindowCollectionBehavior::FullScreenAuxiliary
+        | NSWindowCollectionBehavior::Stationary
+        | NSWindowCollectionBehavior::IgnoresCycle
+}
+
+/// Activates Lull on macOS, preferring macOS 14+ Cooperative Activation `[NSApp activate]`
+/// with fallback to `activateIgnoringOtherApps:` on older macOS versions.
+fn activate_application(mtm: MainThreadMarker) {
+    let app = NSApplication::sharedApplication(mtm);
+    unsafe {
+        let responds_activate: bool = msg_send![&*app, respondsToSelector: sel!(activate)];
+        if responds_activate {
+            let _: () = msg_send![&*app, activate];
+        } else {
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+        }
+    }
+}
+
+fn is_app_active_and_window_key(mtm: MainThreadMarker, win: &NSWindow) -> bool {
+    let app = NSApplication::sharedApplication(mtm);
+    app.isActive() && win.isKeyWindow()
+}
+
+fn should_assert_overlay_focus(is_visible: bool, is_active_and_key: bool) -> bool {
+    is_visible && !is_active_and_key
+}
+
+fn apply_circular_corner_clip(view: &NSView, corner_radius: f64) {
+    if corner_radius <= 0.0 {
+        return;
+    }
+    view.setWantsLayer(true);
+    unsafe {
+        let layer: *mut AnyObject = msg_send![view, layer];
+        if !layer.is_null() {
+            let _: () = msg_send![layer, setCornerRadius: corner_radius];
+            let _: () = msg_send![layer, setMasksToBounds: Bool::YES];
+            let has_curve: bool = msg_send![layer, respondsToSelector: sel!(setCornerCurve:)];
+            if has_curve {
+                let circular = NSString::from_str("circular");
+                let _: () = msg_send![layer, setCornerCurve: &*circular];
+            }
+        }
+    }
+}
+
+/// Syncs an `NSWindow`'s native `NSAppearance` (`DarkAqua`, `Aqua`, or `nil` for System)
+/// so behind-window `NSVisualEffectView` vibrancy matches Lull's resolved theme.
+///
+/// # Safety
+/// Must be called on the main thread with a valid `NSWindow*`.
+pub unsafe fn sync_window_appearance(ns_window_ptr: *mut c_void, appearance: Appearance) {
+    if ns_window_ptr.is_null() {
+        return;
+    }
+    let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+    apply_ns_window_appearance(win, appearance);
+}
+
+fn apply_ns_window_appearance(win: &NSWindow, appearance: Appearance) {
+    let target_name = match appearance {
+        Appearance::Dark => Some("NSAppearanceNameDarkAqua"),
+        Appearance::Light => Some("NSAppearanceNameAqua"),
+        Appearance::System => None,
+    };
+    unsafe {
+        match target_name {
+            Some(name) => {
+                if let Some(cls) = AnyClass::get(c"NSAppearance") {
+                    let ns_name = NSString::from_str(name);
+                    let app_obj: *mut AnyObject = msg_send![cls, appearanceNamed: &*ns_name];
+                    if !app_obj.is_null() {
+                        let _: () = msg_send![win, setAppearance: app_obj];
+                    }
+                }
+            }
+            None => {
+                let nil: *mut AnyObject = std::ptr::null_mut();
+                let _: () = msg_send![win, setAppearance: nil];
+            }
+        }
+    }
+}
+
 fn attach_vibrancy(win: &NSWindow, material: NSVisualEffectMaterial, corner_radius: f64) {
     let Some(content_view) = win.contentView() else {
         return;
@@ -336,13 +434,7 @@ fn attach_vibrancy(win: &NSWindow, material: NSVisualEffectMaterial, corner_radi
     effect_view.setWantsLayer(true);
 
     if corner_radius > 0.0 {
-        unsafe {
-            let layer: *mut AnyObject = msg_send![&*effect_view, layer];
-            if !layer.is_null() {
-                let _: () = msg_send![layer, setCornerRadius: corner_radius];
-                let _: () = msg_send![layer, setMasksToBounds: true];
-            }
-        }
+        apply_circular_corner_clip(&effect_view, corner_radius);
     }
 
     let subviews = content_view.subviews();
@@ -363,55 +455,94 @@ fn attach_vibrancy(win: &NSWindow, material: NSVisualEffectMaterial, corner_radi
 /// Must be called on the main thread with a valid `NSWindow*`.
 pub unsafe fn activate_app_and_focus_window(ns_window_ptr: *mut c_void) {
     let mtm = MainThreadMarker::new_unchecked();
-    let app = NSApplication::sharedApplication(mtm);
-    let responds_activate: bool = msg_send![&*app, respondsToSelector: sel!(activate)];
-    if responds_activate {
-        let _: () = msg_send![&*app, activate];
-    } else {
-        #[allow(deprecated)]
-        app.activateIgnoringOtherApps(true);
-    }
     if !ns_window_ptr.is_null() {
         let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+        if win.isMiniaturized() {
+            win.deminiaturize(None);
+        }
+        activate_application(mtm);
         win.makeKeyAndOrderFront(None);
+    } else {
+        activate_application(mtm);
     }
 }
 
-/// Configures the Pre-Break HUD capsule as a floating panel that never
-/// interrupts Chinese IME candidate windows or steals editor focus.
+/// Configures the Pre-Break HUD capsule while hidden so it never flashes at the default position
+/// or before the first snapshot paints; call `reveal_pre_break_hud` once the WebView is painted.
 ///
 /// # Safety
 /// Must be called on the main thread with a valid `NSWindow*`.
-pub unsafe fn configure_pre_break_hud(ns_window_ptr: *mut c_void, display: &DisplayInfo) {
+pub unsafe fn configure_pre_break_hud(
+    ns_window_ptr: *mut c_void,
+    display: &DisplayInfo,
+    appearance: Appearance,
+) {
     if ns_window_ptr.is_null() {
         return;
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
-    let mut mask = win.styleMask();
-    mask |= NSWindowStyleMask::FullSizeContentView;
-    win.setStyleMask(mask);
-    win.setLevel(K_HUD_PANEL_LEVEL);
-    win.setHidesOnDeactivate(false);
-    win.setOpaque(false);
-    win.setHasShadow(true);
-    win.setBackgroundColor(Some(&NSColor::clearColor()));
-    win.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::Stationary
-            | NSWindowCollectionBehavior::IgnoresCycle,
-    );
+    configure_pre_break_hud_ns_window(win, display, appearance);
+}
 
-    attach_vibrancy(win, NSVisualEffectMaterial::HUDWindow, HUD_HEIGHT / 2.0);
+fn configure_pre_break_hud_ns_window(
+    win: &NSWindow,
+    display: &DisplayInfo,
+    appearance: Appearance,
+) {
+    let mut mask = win.styleMask();
+    if !mask.contains(NSWindowStyleMask::FullSizeContentView) {
+        mask |= NSWindowStyleMask::FullSizeContentView;
+        win.setStyleMask(mask);
+    }
+    if win.animationBehavior() != NSWindowAnimationBehavior::None {
+        win.setAnimationBehavior(NSWindowAnimationBehavior::None);
+    }
+    if win.level() != K_HUD_PANEL_LEVEL {
+        win.setLevel(K_HUD_PANEL_LEVEL);
+    }
+    win.setHidesOnDeactivate(false);
+    if win.isOpaque() {
+        win.setOpaque(false);
+    }
+    if !win.hasShadow() {
+        win.setHasShadow(true);
+    }
+    win.setBackgroundColor(Some(&NSColor::clearColor()));
+    let behavior = floating_collection_behavior();
+    if win.collectionBehavior() != behavior {
+        win.setCollectionBehavior(behavior);
+    }
+
+    apply_ns_window_appearance(win, appearance);
+
+    let radius = HUD_HEIGHT / 2.0;
+    attach_vibrancy(win, NSVisualEffectMaterial::HUDWindow, radius);
+    if let Some(content_view) = win.contentView() {
+        apply_circular_corner_clip(&content_view, radius);
+    }
 
     let x = display.x + ((display.width - HUD_WIDTH) * 0.5).round();
     let y = display.y + HUD_TOP_OFFSET_PX;
     let rect = cg_rect_to_appkit_rect(x, y, HUD_WIDTH, HUD_HEIGHT);
-    win.setFrame_display(rect, true);
+    if !rect_approx_eq(win.frame(), rect, 0.5) {
+        win.setFrame_display(rect, false);
+    }
     win.setIgnoresMouseEvents(false);
     win.setAlphaValue(1.0);
-    // Order front without activating app or stealing keyboard/IME focus.
+    win.invalidateShadow();
+}
+
+/// Reveals the configured Pre-Break HUD capsule without activating Lull or stealing IME/editor focus.
+///
+/// # Safety
+/// Must be called on the main thread with a valid `NSWindow*`.
+pub unsafe fn reveal_pre_break_hud(ns_window_ptr: *mut c_void) {
+    if ns_window_ptr.is_null() {
+        return;
+    }
+    let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
     win.orderFrontRegardless();
+    win.invalidateShadow();
 }
 
 /// Configures a per-display Break Overlay window in pre-warmed invisible state (`alpha = 0`,
@@ -424,28 +555,45 @@ pub unsafe fn configure_break_overlay_prewarm(ns_window_ptr: *mut c_void, displa
         return;
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
-    let mut mask = win.styleMask();
-    mask |= NSWindowStyleMask::FullSizeContentView;
-    win.setStyleMask(mask);
-    win.setLevel(K_CG_SCREEN_SAVER_WINDOW_LEVEL);
-    win.setHidesOnDeactivate(false);
-    win.setOpaque(false);
-    win.setHasShadow(false);
-    win.setBackgroundColor(Some(&NSColor::clearColor()));
-    win.setCollectionBehavior(
-        NSWindowCollectionBehavior::CanJoinAllSpaces
-            | NSWindowCollectionBehavior::FullScreenAuxiliary
-            | NSWindowCollectionBehavior::Stationary
-            | NSWindowCollectionBehavior::IgnoresCycle,
-    );
+    configure_break_overlay_prewarm_ns_window(win, display);
+    win.orderFrontRegardless();
+}
 
+fn configure_break_overlay_prewarm_ns_window(win: &NSWindow, display: &DisplayInfo) {
+    let mut mask = win.styleMask();
+    if !mask.contains(NSWindowStyleMask::FullSizeContentView) {
+        mask |= NSWindowStyleMask::FullSizeContentView;
+        win.setStyleMask(mask);
+    }
+    if win.animationBehavior() != NSWindowAnimationBehavior::None {
+        win.setAnimationBehavior(NSWindowAnimationBehavior::None);
+    }
+    if win.level() != K_CG_SCREEN_SAVER_WINDOW_LEVEL {
+        win.setLevel(K_CG_SCREEN_SAVER_WINDOW_LEVEL);
+    }
+    win.setHidesOnDeactivate(false);
+    if win.isOpaque() {
+        win.setOpaque(false);
+    }
+    if win.hasShadow() {
+        win.setHasShadow(false);
+    }
+    win.setBackgroundColor(Some(&NSColor::clearColor()));
+    let behavior = floating_collection_behavior();
+    if win.collectionBehavior() != behavior {
+        win.setCollectionBehavior(behavior);
+    }
+
+    // All break overlay themes are dark atmospheric veils; pin vibrancy to DarkAqua.
+    apply_ns_window_appearance(win, Appearance::Dark);
     attach_vibrancy(win, NSVisualEffectMaterial::HUDWindow, 0.0);
 
     let rect = cg_rect_to_appkit_rect(display.x, display.y, display.width, display.height);
-    win.setFrame_display(rect, true);
+    if !rect_approx_eq(win.frame(), rect, 0.5) {
+        win.setFrame_display(rect, false);
+    }
     win.setIgnoresMouseEvents(true);
     win.setAlphaValue(0.0);
-    win.orderFrontRegardless();
 }
 
 /// Recursively locates the embedded `WKWebView` inside `contentView` and assigns it as
@@ -454,15 +602,15 @@ unsafe fn make_webview_first_responder(win: &NSWindow) {
     let Some(content_view) = win.contentView() else {
         return;
     };
-    let wk_cls = objc2::runtime::AnyClass::get(c"WKWebView");
+    let wk_cls = AnyClass::get(c"WKWebView");
     let Some(wk_cls) = wk_cls else {
         return;
     };
 
-    fn find_wk(view: &objc2_app_kit::NSView, target: &objc2::runtime::AnyClass) -> *mut AnyObject {
+    fn find_wk(view: &NSView, target: &AnyClass) -> *mut AnyObject {
         let is_match: bool = unsafe { msg_send![view, isKindOfClass: target] };
         if is_match {
-            return (view as *const objc2_app_kit::NSView) as *mut AnyObject;
+            return (view as *const NSView) as *mut AnyObject;
         }
         for sub in view.subviews().iter() {
             let found = find_wk(&sub, target);
@@ -490,11 +638,26 @@ pub unsafe fn focus_overlay_webview(ns_window_ptr: *mut c_void) {
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
     let mtm = MainThreadMarker::new_unchecked();
-    let app = NSApplication::sharedApplication(mtm);
-    #[allow(deprecated)]
-    app.activateIgnoringOtherApps(true);
+    activate_application(mtm);
     win.makeKeyAndOrderFront(None);
     make_webview_first_responder(win);
+}
+
+/// Re-asserts overlay keyboard focus only when the overlay is visible and not already active & key.
+///
+/// # Safety
+/// Must be called on the main thread with a valid `NSWindow*`.
+pub unsafe fn focus_overlay_webview_if_needed(ns_window_ptr: *mut c_void) -> bool {
+    if ns_window_ptr.is_null() {
+        return false;
+    }
+    let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+    let mtm = MainThreadMarker::new_unchecked();
+    if !should_assert_overlay_focus(win.isVisible(), is_app_active_and_window_key(mtm, win)) {
+        return false;
+    }
+    focus_overlay_webview(ns_window_ptr);
+    true
 }
 
 /// Smoothly reveals a Break Overlay over 300ms (or immediately if freshly spawned).
@@ -513,7 +676,9 @@ pub unsafe fn reveal_break_overlay(
     }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
     let rect = cg_rect_to_appkit_rect(display.x, display.y, display.width, display.height);
-    win.setFrame_display(rect, true);
+    if !rect_approx_eq(win.frame(), rect, 0.5) {
+        win.setFrame_display(rect, true);
+    }
     win.setIgnoresMouseEvents(false);
     win.orderFrontRegardless();
 
@@ -577,6 +742,131 @@ mod tests {
     use super::*;
     use objc2::ClassType;
     use objc2_app_kit::{NSBackingStoreType, NSWindowTitleVisibility};
+
+    #[test]
+    fn floating_collection_behavior_and_hud_overlay_native_config() {
+        use lull_core::DisplayFingerprint;
+
+        let behavior = floating_collection_behavior();
+        assert!(behavior.contains(NSWindowCollectionBehavior::CanJoinAllSpaces));
+        assert!(behavior.contains(NSWindowCollectionBehavior::FullScreenAuxiliary));
+        assert!(behavior.contains(NSWindowCollectionBehavior::Stationary));
+        assert!(behavior.contains(NSWindowCollectionBehavior::IgnoresCycle));
+
+        assert!(should_assert_overlay_focus(true, false));
+        assert!(!should_assert_overlay_focus(false, false));
+        assert!(!should_assert_overlay_focus(true, true));
+
+        let a = NSRect::new(NSPoint::new(100.0, 200.0), NSSize::new(248.0, 34.0));
+        let b = NSRect::new(NSPoint::new(100.4, 199.7), NSSize::new(248.2, 34.0));
+        let c = NSRect::new(NSPoint::new(102.0, 200.0), NSSize::new(248.0, 34.0));
+        assert!(rect_approx_eq(a, b, 0.5));
+        assert!(!rect_approx_eq(a, c, 0.5));
+
+        let app_cls = AnyClass::get(c"NSApplication").expect("NSApplication class");
+        let win_cls = AnyClass::get(c"NSWindow").expect("NSWindow class");
+        let has_activate: bool =
+            unsafe { msg_send![app_cls, instancesRespondToSelector: sel!(activate)] };
+        let has_legacy: bool = unsafe {
+            msg_send![
+                app_cls,
+                instancesRespondToSelector: sel!(activateIgnoringOtherApps:)
+            ]
+        };
+        let has_is_active: bool =
+            unsafe { msg_send![app_cls, instancesRespondToSelector: sel!(isActive)] };
+        let has_is_key: bool =
+            unsafe { msg_send![win_cls, instancesRespondToSelector: sel!(isKeyWindow)] };
+        assert!(has_activate || has_legacy);
+        assert!(has_is_active);
+        assert!(has_is_key);
+
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+
+        let display = DisplayInfo {
+            display_id: 1,
+            fingerprint: DisplayFingerprint {
+                id: "builtin".into(),
+                name: "Built-in".into(),
+                is_builtin: true,
+                is_virtual_or_airplay: false,
+            },
+            x: 0.0,
+            y: 0.0,
+            width: 1440.0,
+            height: 900.0,
+            is_primary: true,
+        };
+
+        let hud_win = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                mtm.alloc(),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(HUD_WIDTH, HUD_HEIGHT)),
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        configure_pre_break_hud_ns_window(&hud_win, &display, Appearance::Dark);
+        assert_eq!(hud_win.animationBehavior(), NSWindowAnimationBehavior::None);
+        assert_eq!(hud_win.collectionBehavior(), behavior);
+        assert!(!hud_win.isOpaque());
+        assert!(hud_win.hasShadow());
+        assert!(!hud_win.isVisible(), "HUD must stay hidden until reveal_pre_break_hud");
+
+        let content_view = hud_win.contentView().expect("hud contentView");
+        unsafe {
+            let layer: *mut AnyObject = msg_send![&*content_view, layer];
+            assert!(!layer.is_null(), "HUD contentView must be layer-backed");
+            let radius: f64 = msg_send![layer, cornerRadius];
+            let masks: bool = msg_send![layer, masksToBounds];
+            assert!(
+                (radius - 17.0).abs() < 0.01,
+                "expected 17pt pill radius, got {radius}"
+            );
+            assert!(masks, "HUD contentView.layer must clip to bounds");
+            let has_curve: bool = msg_send![layer, respondsToSelector: sel!(cornerCurve)];
+            if has_curve {
+                let curve: *const NSString = msg_send![layer, cornerCurve];
+                assert!(!curve.is_null());
+                assert_eq!((*curve).to_string(), "circular");
+            }
+
+            let dark_app: *mut AnyObject = msg_send![&*hud_win, appearance];
+            assert!(!dark_app.is_null());
+            let dark_name: *const NSString = msg_send![dark_app, name];
+            assert_eq!((*dark_name).to_string(), "NSAppearanceNameDarkAqua");
+
+            apply_ns_window_appearance(&hud_win, Appearance::Light);
+            let light_app: *mut AnyObject = msg_send![&*hud_win, appearance];
+            assert!(!light_app.is_null());
+            let light_name: *const NSString = msg_send![light_app, name];
+            assert_eq!((*light_name).to_string(), "NSAppearanceNameAqua");
+
+            apply_ns_window_appearance(&hud_win, Appearance::System);
+            let sys_app: *mut AnyObject = msg_send![&*hud_win, appearance];
+            assert!(sys_app.is_null(), "System appearance should clear explicit NSAppearance");
+        }
+
+        let overlay_win = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                mtm.alloc(),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1440.0, 900.0)),
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        configure_break_overlay_prewarm_ns_window(&overlay_win, &display);
+        assert_eq!(overlay_win.animationBehavior(), NSWindowAnimationBehavior::None);
+        assert_eq!(overlay_win.collectionBehavior(), behavior);
+        assert!(!overlay_win.isOpaque());
+        assert!(!overlay_win.hasShadow());
+        assert!(overlay_win.ignoresMouseEvents());
+        assert!((overlay_win.alphaValue() - 0.0).abs() < 0.001);
+    }
 
     #[test]
     fn settings_traffic_light_keeper_centers_in_56px_titlebar() {

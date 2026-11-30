@@ -6,12 +6,25 @@ const labelEl = document.getElementById("hud-label") as HTMLSpanElement;
 const deferBtn = document.getElementById("defer-btn") as HTMLButtonElement;
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 let currentAppearance: Appearance = "system";
+let hudRevealed = false;
+
+function scheduleHudReveal() {
+  if (hudRevealed) return;
+  hudRevealed = true;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      void invoke("reveal_hud");
+    });
+  });
+}
 
 function applyAppearance(appearance: Appearance) {
   currentAppearance = appearance;
   const resolved =
     appearance === "system" ? (darkQuery.matches ? "dark" : "light") : appearance;
-  document.documentElement.dataset.resolvedTheme = resolved;
+  if (document.documentElement.dataset.resolvedTheme !== resolved) {
+    document.documentElement.dataset.resolvedTheme = resolved;
+  }
 }
 
 darkQuery.addEventListener("change", () => {
@@ -45,6 +58,8 @@ function render(snap: UiSnapshot) {
   } else {
     deferBtn.classList.add("hidden");
   }
+
+  scheduleHudReveal();
 }
 
 deferBtn.addEventListener("click", () => {

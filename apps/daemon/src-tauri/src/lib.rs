@@ -207,6 +207,16 @@ fn claim_overlay_focus(app: AppHandle) {
 }
 
 #[tauri::command]
+fn reveal_hud(app: AppHandle) {
+    windows::reveal_pre_break_hud(&app);
+}
+
+#[tauri::command]
+fn reveal_settings(app: AppHandle) {
+    windows::reveal_settings_window(&app);
+}
+
+#[tauri::command]
 fn get_settings_payload(state: tauri::State<'_, DaemonState>) -> SettingsPayload {
     let config = state.fsm.lock().config().clone();
     #[cfg(target_os = "macos")]
@@ -625,7 +635,7 @@ pub fn run() {
         _config_watcher: Mutex::new(None),
     };
 
-    let app = tauri::Builder::default()
+    let mut app = tauri::Builder::default()
         .manage(daemon_state)
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
@@ -635,6 +645,8 @@ pub fn run() {
             trigger_emergency_failsafe,
             trigger_break_now,
             claim_overlay_focus,
+            reveal_hud,
+            reveal_settings,
             get_settings_payload,
             resolve_dropped_apps,
             pick_presentation_apps,
@@ -650,9 +662,9 @@ pub fn run() {
             open_github_repo,
         ])
         .setup(move |app| {
-            #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-
+            // ActivationPolicy::Accessory is set on `app` before `app.run()` below so tao enters
+            // Accessory during `applicationDidFinishLaunching:` and preserves fullscreen-Space
+            // eligibility for HUD and Break Overlay windows.
             let handle = app.handle().clone();
             tray::init_tray(&handle)?;
 
@@ -674,6 +686,11 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building Lull daemon");
+
+    // Must be configured before `app.run()` so tao's `applicationDidFinishLaunching:` applies
+    // Accessory instead of defaulting to Regular and stripping fullscreen-Space eligibility.
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
     // Keep the daemon resident with 0 WebViews whenever dynamic windows close,
     // and open Settings when the user explicitly re-launches Lull.app from Finder/Spotlight.

@@ -217,7 +217,9 @@ function applyAppearance(appearance: Appearance) {
   selectedAppearance = appearance;
   const resolved =
     appearance === "system" ? (darkQuery.matches ? "dark" : "light") : appearance;
-  document.documentElement.dataset.resolvedTheme = resolved;
+  if (document.documentElement.dataset.resolvedTheme !== resolved) {
+    document.documentElement.dataset.resolvedTheme = resolved;
+  }
   for (const btn of themeButtons) {
     btn.classList.toggle("active", btn.dataset.appearance === appearance);
   }
@@ -993,28 +995,44 @@ void listen<UpdateStatus>("updater-status", (ev) => {
   handleUpdateStatus(ev.payload);
 });
 
-void invoke<SettingsPayload>("get_settings_payload").then((payload) => {
-  currentDisplays = payload.displays;
-  const allApps = payload.presentation_app_infos ?? [];
-  presentationApps = allApps.filter((app) => app.installed);
-  hiddenUninstalledApps = allApps.filter((app) => !app.installed).map((app) => app.bundle_id);
-  builtinShieldApps = payload.builtin_shield_apps ?? [];
-  latestSnapshot = payload.snapshot;
-  configPathEl.textContent = payload.config_path;
-  populateForm(payload.config);
+let settingsRevealed = false;
+function scheduleSettingsReveal() {
+  if (settingsRevealed) return;
+  settingsRevealed = true;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      void invoke("reveal_settings");
+    });
+  });
+}
 
-  void invoke<UpdateStatus>("updater_get_status")
-    .then(handleUpdateStatus)
-    .catch(() => {});
+void invoke<SettingsPayload>("get_settings_payload")
+  .then((payload) => {
+    currentDisplays = payload.displays;
+    const allApps = payload.presentation_app_infos ?? [];
+    presentationApps = allApps.filter((app) => app.installed);
+    hiddenUninstalledApps = allApps.filter((app) => !app.installed).map((app) => app.bundle_id);
+    builtinShieldApps = payload.builtin_shield_apps ?? [];
+    latestSnapshot = payload.snapshot;
+    configPathEl.textContent = payload.config_path;
+    populateForm(payload.config);
+    scheduleSettingsReveal();
 
-  void invoke<UpdateHandoffPayload | null>("updater_take_handoff")
-    .then((handoff) => {
-      if (!handoff) return;
-      const tab = handoff.app_state?.activeTab;
-      if (tab === "shield" || tab === "rhythm") {
-        selectTab(tab);
-      }
-      flashBadge(`${t("badge_updated_to")} v${handoff.to_version}`);
-    })
-    .catch(() => {});
-});
+    void invoke<UpdateStatus>("updater_get_status")
+      .then(handleUpdateStatus)
+      .catch(() => {});
+
+    void invoke<UpdateHandoffPayload | null>("updater_take_handoff")
+      .then((handoff) => {
+        if (!handoff) return;
+        const tab = handoff.app_state?.activeTab;
+        if (tab === "shield" || tab === "rhythm") {
+          selectTab(tab);
+        }
+        flashBadge(`${t("badge_updated_to")} v${handoff.to_version}`);
+      })
+      .catch(() => {});
+  })
+  .catch(() => {
+    scheduleSettingsReveal();
+  });

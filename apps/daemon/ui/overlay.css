@@ -112,8 +112,6 @@ body {
   align-items: center;
   justify-content: center;
   background: var(--veil-bg);
-  backdrop-filter: blur(42px) saturate(112%);
-  -webkit-backdrop-filter: blur(42px) saturate(112%);
   overflow: hidden;
   transition: background 600ms ease;
 }
