@@ -60,7 +60,7 @@ impl Default for ScheduleConfig {
             micro_duration_sec: 20,
             long_every_n_micros: 4,
             long_duration_sec: 180,
-            natural_idle_reset_sec: 30,
+            natural_idle_reset_sec: 180,
         }
     }
 }

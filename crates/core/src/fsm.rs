@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 /// Manual "+2m" wrap-up defer increment during `PreBreakCue` (DESIGN.md Section 3.3.2).
 pub const PRE_BREAK_DEFER_SEC: u32 = 120;
-/// Active viewing threshold: idle periods >= 5s stop accruing eye-strain time.
-const IDLE_ACCUMULATION_CUTOFF_SEC: f64 = 5.0;
+/// Screen lock / display sleep micro-rest threshold: locking the screen is unambiguous off-screen rest.
+const SCREEN_LOCK_MICRO_RESET_SEC: f64 = 30.0;
 /// High-cadence typing burst threshold (DESIGN.md Section 3.3.1).
 const TYPING_BURST_KEYS_PER_SEC: f64 = 3.0;
 /// Required pause after a typing burst before entering the break overlay.
@@ -247,6 +247,19 @@ impl FsmEngine {
         f64::from(self.config.schedule.long_duration_sec + 60)
     }
 
+    fn screen_lock_micro_reset_sec(&self) -> f64 {
+        SCREEN_LOCK_MICRO_RESET_SEC.min(f64::from(self.config.schedule.natural_idle_reset_sec))
+    }
+
+    fn has_active_screen_suppression(&self) -> bool {
+        self.last_suppression_reasons.iter().any(|r| {
+            !matches!(
+                r,
+                SuppressionReason::ManualPause | SuppressionReason::PausedUntilDisplayDisconnect
+            )
+        })
+    }
+
     /// Main 1 Hz (or event-driven) monotonic tick.
     pub fn tick(&mut self, now_ms: u64, signals: &SignalSnapshot) -> Vec<Command> {
         let delta_ms = match self.last_tick_ms {
@@ -344,9 +357,14 @@ impl FsmEngine {
                 self.tick_break_skippable(now_ms, &mut cmds);
             }
             Phase::Suppressed => {
-                // Record capped viewing debt while suppressed unless the user is actually idle.
-                if !signals.screen_locked_or_asleep && signals.idle_sec < IDLE_ACCUMULATION_CUTOFF_SEC
-                {
+                // Core principle: outside explicit do-not-disturb windows, screen viewing always
+                // builds eye-strain debt. During meetings/casting/presentations the user is often
+                // watching the screen passively without moving the mouse, so accrue capped debt
+                // whenever the display stays unlocked; for manual pauses, accrue while not away.
+                let viewing_screen = !signals.screen_locked_or_asleep
+                    && (self.has_active_screen_suppression()
+                        || signals.idle_sec < f64::from(self.config.schedule.natural_idle_reset_sec));
+                if viewing_screen {
                     self.active_ms = self
                         .active_ms
                         .saturating_add(delta_ms)
@@ -359,7 +377,8 @@ impl FsmEngine {
             }
             Phase::PostSuppressionGrace => {
                 // Allow the user a calm post-meeting buffer to save notes / unplug HDMI.
-                if !signals.screen_locked_or_asleep && signals.idle_sec < IDLE_ACCUMULATION_CUTOFF_SEC
+                if !signals.screen_locked_or_asleep
+                    && signals.idle_sec < f64::from(self.config.schedule.natural_idle_reset_sec)
                 {
                     self.active_ms = self
                         .active_ms
@@ -389,10 +408,11 @@ impl FsmEngine {
         lock_held_sec: f64,
         cmds: &mut Vec<Command>,
     ) {
-        let effective_idle = signals.idle_sec.max(lock_held_sec);
-
         // Long natural rest resets both micro and long progress (DESIGN.md Section 3.2).
-        if effective_idle >= self.long_idle_reset_sec() {
+        let long_lock_reset_sec = self.long_idle_reset_sec();
+        let long_idle_reset_sec =
+            long_lock_reset_sec.max(f64::from(self.config.schedule.natural_idle_reset_sec));
+        if lock_held_sec >= long_lock_reset_sec || signals.idle_sec >= long_idle_reset_sec {
             if self.active_ms > 0 || self.runtime.completed_micros_since_long > 0 {
                 self.active_ms = 0;
                 self.defers_used = 0;
@@ -404,14 +424,21 @@ impl FsmEngine {
             return;
         }
 
-        // Natural micro-rest deduction: stepping away / looking off-screen >= natural_idle_reset_sec.
-        if effective_idle >= f64::from(self.config.schedule.natural_idle_reset_sec) {
+        // Natural micro-rest deduction:
+        // - Screen locked / asleep >= 30s confirms genuine off-screen rest.
+        // - Unlocked keyboard/mouse idle >= natural_idle_reset_sec (default 180s) avoids wiping
+        //   focus progress during normal reading, thinking, or waiting pauses.
+        if lock_held_sec >= self.screen_lock_micro_reset_sec()
+            || signals.idle_sec >= f64::from(self.config.schedule.natural_idle_reset_sec)
+        {
             self.reset_micro_progress();
             return;
         }
 
-        // Only accumulate active eye-strain when the user is actively interacting.
-        if !signals.screen_locked_or_asleep && signals.idle_sec < IDLE_ACCUMULATION_CUTOFF_SEC {
+        // Core principle (Eye-Care First): while the display is unlocked and below the off-screen
+        // reset threshold, count every second 1:1 (reading docs, watching video, waiting on builds
+        // or AI all strain the eyes even without continuous mouse/keyboard input).
+        if !signals.screen_locked_or_asleep {
             self.active_ms = self.active_ms.saturating_add(delta_ms);
         }
 
@@ -950,6 +977,82 @@ mod tests {
         idle_long.idle_sec = 120.0;
         fsm.tick(t + 1000, &idle_long);
         assert_eq!(fsm.runtime_state().completed_micros_since_long, 0);
+    }
+
+    #[test]
+    fn reading_pauses_keep_progress_and_screen_lock_resets_at_30s() {
+        let mut cfg = Config::default();
+        cfg.schedule.micro_interval_sec = 1200;
+        assert_eq!(cfg.schedule.natural_idle_reset_sec, 180);
+
+        let mut fsm = FsmEngine::new(
+            cfg,
+            RuntimeState {
+                consecutive_skips: 0,
+                completed_micros_since_long: 2,
+            },
+        );
+        let active = active_signals();
+        fsm.tick(0, &active);
+
+        // 600s active interaction -> 600s remaining
+        let (t, _) = step_seconds(&mut fsm, 0, 600, &active);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 600);
+
+        // Reading / thinking / watching video without touching mouse or keyboard (< 180s)
+        // still counts 1:1 toward eye-strain so breaks always arrive on time.
+        let mut reading = active.clone();
+        reading.idle_sec = 35.0;
+        let (t, _) = step_seconds(&mut fsm, t, 30, &reading);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 570);
+
+        let mut passive_viewing = active.clone();
+        passive_viewing.idle_sec = 120.0;
+        let (t, _) = step_seconds(&mut fsm, t, 20, &passive_viewing);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 550);
+
+        // Brief screen lock (< 30s) pauses without resetting micro progress.
+        let mut locked = active.clone();
+        locked.screen_locked_or_asleep = true;
+        locked.idle_sec = 10.0;
+        let (t, _) = step_seconds(&mut fsm, t, 20, &locked);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 550);
+
+        // Continuing screen lock past 30s resets micro progress while keeping long counter.
+        let (t, _) = step_seconds(&mut fsm, t, 11, &locked);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 1200);
+        assert_eq!(fsm.runtime_state().completed_micros_since_long, 2);
+
+        // Unlocked idle >= natural_idle_reset_sec (180s) also resets micro progress.
+        let (t, _) = step_seconds(&mut fsm, t, 100, &active);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 1100);
+        let mut away = active.clone();
+        away.idle_sec = 180.0;
+        let (t, _) = step_seconds(&mut fsm, t, 1, &away);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 1200);
+        assert_eq!(fsm.runtime_state().completed_micros_since_long, 2);
+    }
+
+    #[test]
+    fn passive_meeting_viewing_accrues_debt_and_triggers_post_grace_break() {
+        let mut fsm = FsmEngine::new(fast_config(), RuntimeState::default());
+        let mut meeting = active_signals();
+        meeting.meeting_window_active = true;
+        // Listening / watching shared screen for 10 minutes without touching keyboard or mouse.
+        meeting.idle_sec = 600.0;
+
+        fsm.tick(0, &meeting);
+        let (t, _) = step_seconds(&mut fsm, 0, 60, &meeting);
+        assert_eq!(fsm.phase(), Phase::Suppressed);
+        assert_eq!(fsm.snapshot(t).next_break_in_sec, 0);
+
+        // Meeting ends -> soft landing grace (15s in fast_config) -> immediately enters PreBreakCue.
+        let mut after = active_signals();
+        after.idle_sec = 10.0;
+        let (t, _) = step_seconds(&mut fsm, t, 1, &after);
+        assert_eq!(fsm.phase(), Phase::PostSuppressionGrace);
+        let (_, _) = step_seconds(&mut fsm, t, 15, &after);
+        assert_eq!(fsm.phase(), Phase::PreBreakCue);
     }
 
     #[test]

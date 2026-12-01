@@ -125,7 +125,7 @@ micro_interval_sec = 1200
 micro_duration_sec = 20
 long_every_n_micros = 4
 long_duration_sec = 180
-natural_idle_reset_sec = 30
+natural_idle_reset_sec = 180
 
 [anti_habit]
 pre_cue_sec = 15

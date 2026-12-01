@@ -688,7 +688,7 @@ async function persistNow() {
       micro_duration_sec: readNum("micro_duration_sec", 20),
       long_every_n_micros: readNum("long_every_n_micros", 4),
       long_duration_sec: Math.max(1, readNum("long_duration_min", 3)) * 60,
-      natural_idle_reset_sec: readNum("natural_idle_reset_sec", 30),
+      natural_idle_reset_sec: readNum("natural_idle_reset_sec", 180),
     },
     anti_habit: {
       pre_cue_sec: readNum("pre_cue_sec", 15),

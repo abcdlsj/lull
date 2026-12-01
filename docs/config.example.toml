@@ -9,7 +9,7 @@ micro_interval_sec = 1200       # Trigger a micro-break every 20 minutes of acti
 micro_duration_sec = 20         # Micro-break duration (20 seconds)
 long_every_n_micros = 4         # Promote every 4th micro-break (~80 minutes) to a long break
 long_duration_sec = 180         # Long-break duration (3 minutes)
-natural_idle_reset_sec = 30     # Natural keyboard/mouse idle >= 30s deducts & resets micro-break
+natural_idle_reset_sec = 180    # Unlocked keyboard/mouse idle >= 180s deducts & resets micro-break (screen lock resets at 30s)
 
 [anti_habit]
 pre_cue_sec = 15                # Show non-activating top HUD capsule 15s before break
