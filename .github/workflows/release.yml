@@ -62,6 +62,72 @@ jobs:
             fi
           done
 
+      # Release notes are the single source of truth for both the GitHub release body
+      # and the in-app updater prompt (latest.json `notes`). Same convention as Quiet / Zoet:
+      #   1. the `## [<version>]` section of CHANGELOG.md, else
+      #   2. GitHub's auto-generated notes for the tag.
+      - name: Build release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          python3 - "$TAG" <<'PY' > changelog-section.md
+          import pathlib, re, sys
+
+          tag = sys.argv[1]
+          ver = tag.lstrip("v")
+          changelog = pathlib.Path("CHANGELOG.md")
+          if not changelog.exists():
+              sys.exit(0)
+
+          text = changelog.read_text(encoding="utf-8")
+          pattern = re.compile(
+              rf"^##\s+\[?v?{re.escape(ver)}\]?(?:\s+-.*)?\s*$",
+              re.MULTILINE,
+          )
+          match = pattern.search(text)
+          if not match:
+              sys.exit(0)
+
+          start = match.end()
+          next_heading = re.search(r"^##\s+", text[start:], re.MULTILINE)
+          body = text[start : start + next_heading.start()] if next_heading else text[start:]
+          print(body.strip())
+          PY
+
+          if [ -s changelog-section.md ]; then
+            echo "Using CHANGELOG.md section for ${TAG}"
+            cat changelog-section.md > release-notes.md
+          else
+            # `gh api` prints the JSON error body on 4xx even though the call fails, and
+            # `--jq '.body'` then emits that whole object, so `> file` would leave a
+            # NON-empty file holding `{"message":"Not Found",...}`. Only accept the
+            # output when the call succeeds and produces content; otherwise fall back
+            # to action-gh-release's `generate_release_notes: true`.
+            echo "No CHANGELOG.md section for ${TAG}; falling back to GitHub generated notes"
+            if gh api "repos/${GH_REPO}/releases/generate-notes" \
+                 -f tag_name="${TAG}" \
+                 --jq '.body' > release-notes.tmp 2>/dev/null && [ -s release-notes.tmp ]; then
+              mv release-notes.tmp release-notes.md
+            else
+              rm -f release-notes.tmp
+              : > release-notes.md
+            fi
+          fi
+
+          if [ -s release-notes.md ]; then
+            echo "body_path=release-notes.md" >> "$GITHUB_OUTPUT"
+            echo "generate_release_notes=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "body_path=" >> "$GITHUB_OUTPUT"
+            echo "generate_release_notes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "--- release notes ---"
+          cat release-notes.md
+
       - name: Generate signed update manifest (latest.json)
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
@@ -76,6 +142,7 @@ jobs:
             --bundle-id dev.abcdlsj.lull \
             --bundle-name Lull.app \
             --min-os 13.0 \
+            --notes-file release-notes.md \
             --out-dir release-assets \
             --asset "darwin-aarch64=release-assets/Lull-${TAG}-aarch64.app.zip"
 
@@ -89,5 +156,6 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: Lull ${{ github.event.inputs.tag || github.ref_name }}
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.body_path }}
+          generate_release_notes: ${{ steps.notes.outputs.generate_release_notes }}
           files: release-assets/*
