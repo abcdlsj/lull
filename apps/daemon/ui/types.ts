@@ -75,6 +75,7 @@ export interface DisplayInfo {
 export interface Config {
   language: Language;
   appearance: Appearance;
+  launch_at_login: boolean;
   schedule: {
     micro_interval_sec: number;
     micro_duration_sec: number;

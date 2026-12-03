@@ -1294,11 +1294,17 @@ unlock_mode = "hold_esc"
         assert_eq!(cfg, reparsed);
         assert_eq!(cfg.language, Language::Zh);
         assert_eq!(cfg.appearance, Appearance::System);
+        assert!(!cfg.launch_at_login);
 
-        let en_cfg =
-            Config::from_toml_str("language = \"en\"\nappearance = \"dark\"\n").unwrap();
+        let en_cfg = Config::from_toml_str(
+            "language = \"en\"\nappearance = \"dark\"\nlaunch_at_login = true\n",
+        )
+        .unwrap();
         assert_eq!(en_cfg.language, Language::En);
         assert_eq!(en_cfg.appearance, Appearance::Dark);
+        assert!(en_cfg.launch_at_login);
+        let en_roundtrip = Config::from_toml_str(&en_cfg.to_toml_string().unwrap()).unwrap();
+        assert!(en_roundtrip.launch_at_login);
     }
 
     #[test]

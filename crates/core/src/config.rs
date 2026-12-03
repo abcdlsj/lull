@@ -125,6 +125,7 @@ impl Default for SuppressionConfig {
 pub struct Config {
     pub language: Language,
     pub appearance: Appearance,
+    pub launch_at_login: bool,
     pub schedule: ScheduleConfig,
     pub anti_habit: AntiHabitConfig,
     pub suppression: SuppressionConfig,

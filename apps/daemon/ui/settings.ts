@@ -43,6 +43,8 @@ const I18N: Record<Language, Record<string, string>> = {
     theme_light: "浅色",
     theme_dark: "深色",
     lang_title: "界面语言",
+    launch_at_login_title: "系统启动时自动开启",
+    launch_at_login_hint: "登录系统后自动在后台运行",
     group_shield: "自动静默",
     mic_cam_title: "麦克风与摄像头",
     mic_cam_hint: "音视频通话中自动静默",
@@ -119,6 +121,8 @@ const I18N: Record<Language, Record<string, string>> = {
     theme_light: "Light",
     theme_dark: "Dark",
     lang_title: "Language",
+    launch_at_login_title: "Launch at Login",
+    launch_at_login_hint: "Start Lull automatically when you log in",
     group_shield: "Automatic Silence",
     mic_cam_title: "Mic & Camera",
     mic_cam_hint: "Silence during calls",
@@ -400,6 +404,7 @@ function populateForm(cfg: Config) {
   chk("suppress_on_unfamiliar_display").checked = cfg.suppression.suppress_on_unfamiliar_display;
   num("mic_debounce_sec").value = String(cfg.suppression.mic_debounce_sec);
   num("post_meeting_grace_sec").value = String(cfg.suppression.post_meeting_grace_sec);
+  chk("launch_at_login").checked = cfg.launch_at_login;
 
   applyAppearance(cfg.appearance);
   applyLanguage(cfg.language);
@@ -683,6 +688,7 @@ async function persistNow() {
   const next: Config = {
     language: selectedLanguage,
     appearance: selectedAppearance,
+    launch_at_login: chk("launch_at_login").checked,
     schedule: {
       micro_interval_sec: Math.max(1, readNum("micro_interval_min", 20)) * 60,
       micro_duration_sec: readNum("micro_duration_sec", 20),
@@ -715,6 +721,7 @@ async function persistNow() {
     currentConfig = saved;
     flashBadge(t("badge_synced"));
   } catch (err) {
+    chk("launch_at_login").checked = currentConfig.launch_at_login;
     flashBadge(`${t("badge_failed")}: ${String(err)}`);
   }
 }

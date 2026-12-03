@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager, RunEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use updater::{UpdateHandoffPayload, UpdateManager, UpdatePhase, UpdateStatus};
 
 #[cfg(target_os = "macos")]
@@ -216,9 +217,27 @@ fn reveal_settings(app: AppHandle) {
     windows::reveal_settings_window(&app);
 }
 
+fn sync_launch_at_login_from_os(app: &AppHandle, state: &DaemonState) -> Config {
+    let mut config = state.fsm.lock().config().clone();
+    match app.autolaunch().is_enabled() {
+        Ok(actual) if actual != config.launch_at_login => {
+            config.launch_at_login = actual;
+            state.fsm.lock().update_config(config.clone());
+            if let Err(err) = config.save_to(&state.config_path) {
+                tracing::warn!(error = %err, "failed to persist synced launch_at_login state");
+            }
+        }
+        Ok(_) => {}
+        Err(err) => {
+            tracing::warn!(error = %err, "failed to query autolaunch state");
+        }
+    }
+    config
+}
+
 #[tauri::command]
-fn get_settings_payload(state: tauri::State<'_, DaemonState>) -> SettingsPayload {
-    let config = state.fsm.lock().config().clone();
+fn get_settings_payload(app: AppHandle, state: tauri::State<'_, DaemonState>) -> SettingsPayload {
+    let config = sync_launch_at_login_from_os(&app, &state);
     #[cfg(target_os = "macos")]
     let presentation_app_infos =
         lull_platform_macos::apps::resolve_apps_by_bundle_ids(&config.suppression.presentation_apps);
@@ -291,6 +310,16 @@ fn save_config(
     config: Config,
 ) -> Result<Config, String> {
     let clean = config.sanitized();
+    let prev_launch = state.fsm.lock().config().launch_at_login;
+    let actual_launch = app.autolaunch().is_enabled().unwrap_or(prev_launch);
+    if clean.launch_at_login != actual_launch {
+        let res = if clean.launch_at_login {
+            app.autolaunch().enable()
+        } else {
+            app.autolaunch().disable()
+        };
+        res.map_err(|e| format!("failed to update launch at login: {e}"))?;
+    }
     clean
         .save_to(&state.config_path)
         .map_err(|e| e.to_string())?;
@@ -494,6 +523,20 @@ fn start_config_watcher(app: AppHandle, config_path: PathBuf) -> Option<Recommen
         }
         if let Ok(new_cfg) = Config::load_or_create(&path_clone) {
             let state = app.state::<DaemonState>();
+            let prev_launch = state.fsm.lock().config().launch_at_login;
+            if new_cfg.launch_at_login != prev_launch {
+                let autolaunch = app.autolaunch();
+                if autolaunch.is_enabled().ok() != Some(new_cfg.launch_at_login) {
+                    let res = if new_cfg.launch_at_login {
+                        autolaunch.enable()
+                    } else {
+                        autolaunch.disable()
+                    };
+                    if let Err(err) = res {
+                        tracing::warn!(error = %err, "failed to sync launch_at_login from config.toml");
+                    }
+                }
+            }
             state.fsm.lock().update_config(new_cfg);
             let snap = state.snapshot();
             tray::sync_tray(&app, &snap);
@@ -636,6 +679,10 @@ pub fn run() {
     };
 
     let mut app = tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(daemon_state)
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
@@ -672,6 +719,7 @@ pub fn run() {
             *handle.state::<DaemonState>()._config_watcher.lock() = watcher;
 
             let state = handle.state::<DaemonState>();
+            let _ = sync_launch_at_login_from_os(&handle, &state);
             state.updater.start_background(handle.clone());
 
             if restore_settings_open {
