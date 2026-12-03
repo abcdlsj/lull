@@ -10,4 +10,4 @@ what the update prompt shows.
 ## [0.4.6] - 2026-12-03
 
 ### Added
-- **Launch at Login:** Added a "Launch at login" toggle in Settings → General, backed by `tauri-plugin-autostart` (`MacosLauncher::LaunchAgent`) and synchronized with `config.toml` on startup and toggle.
+- **Launch at Login:** Added a "Launch at Login" toggle at the bottom of Settings → Rhythm, backed by `tauri-plugin-autostart` (`MacosLauncher::LaunchAgent`) and synchronized with `config.toml` on startup and toggle.
