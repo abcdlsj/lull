@@ -42,6 +42,10 @@
 </p>
 
 <p align="center">
+  <code>brew install --cask abcdlsj/tap/lull</code>
+</p>
+
+<p align="center">
   <img src="assets/screenshots/zh/break-overlay.png" width="840" alt="Lull 休息遮罩">
 </p>
 
