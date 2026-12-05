@@ -46,7 +46,11 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/zh/break-overlay.png" width="840" alt="Lull 休息遮罩">
+  <img src="assets/social/social-preview-2400x1260.png" width="840" alt="Lull — 面向 macOS 的 20-20-20 护眼休息提醒">
+</p>
+
+<p align="center">
+  <img src="assets/social/demo.webp" width="840" alt="Lull 14 秒功能演示：休息遮罩、防肌肉记忆解锁、会议与投屏自动静默">
 </p>
 
 ---

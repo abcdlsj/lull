@@ -46,7 +46,11 @@
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/en/break-overlay.png" width="840" alt="Lull Break Overlay">
+  <img src="assets/social/social-preview-2400x1260.png" width="840" alt="Lull — 20-20-20 eye breaks for macOS">
+</p>
+
+<p align="center">
+  <img src="assets/social/demo.webp" width="840" alt="Lull 14-second demo: break overlay, anti-habit unlock, meeting and casting shield">
 </p>
 
 ---
