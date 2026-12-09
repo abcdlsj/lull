@@ -754,7 +754,7 @@ const SMART_AUTO_RESTART_WINDOW_MS = 8_000;
 const RECENT_INPUT_GUARD_MS = 2_000;
 
 let updateStatus: UpdateStatus = {
-  current: "0.4.6",
+  current: "0.4.7",
   available: false,
   state: "idle",
   progress: 0,
