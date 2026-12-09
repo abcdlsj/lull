@@ -453,7 +453,8 @@ function renderPresentationApps() {
     removeBtn.className = "app-remove";
     removeBtn.title = `${t("presentation_remove")} ${app.name}`;
     removeBtn.setAttribute("aria-label", `${t("presentation_remove")} ${app.name}`);
-    removeBtn.textContent = "×";
+    removeBtn.innerHTML =
+      '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9"/></svg>';
     removeBtn.addEventListener("click", (ev) => {
       ev.stopPropagation();
       presentationApps = presentationApps.filter(
@@ -809,32 +810,49 @@ function renderUpdateControls() {
   const en = selectedLanguage === "en";
   const ver = updateStatus.latest ?? "";
 
-  let label: string;
+  const svgArrowDown =
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.25v7.5M3 6.75 6 9.75l3-3"/></svg>';
+  const svgArrowUp =
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.75v-7.5M3 5.25 6 2.25l3 3"/></svg>';
+  const svgRefresh =
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 6A3.75 3.75 0 1 1 8.65 3.35"/><path d="M9.75 1.75V4h-2.25"/></svg>';
+  const svgRefreshSpin =
+    '<svg class="update-pill-spin" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.75 6A3.75 3.75 0 1 1 8.65 3.35"/><path d="M9.75 1.75V4h-2.25"/></svg>';
+  const svgAlert =
+    '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="4.5"/><path d="M6 3.75v2.5"/><circle cx="6" cy="8.25" r="0.5" fill="currentColor" stroke="none"/></svg>';
+
+  let iconSvg: string;
+  let text: string;
   let title: string;
   switch (effectiveState) {
     case "downloading": {
       const pct = Math.max(0, Math.min(99, updateStatus.progress || 0));
-      label = `↓ ${pct}%`;
+      iconSvg = svgArrowDown;
+      text = `${pct}%`;
       title = en ? `Downloading v${ver} (${pct}%)` : `正在下载 v${ver} (${pct}%)`;
       break;
     }
     case "verifying":
-      label = "↓ 99%";
+      iconSvg = svgArrowDown;
+      text = "99%";
       title = en ? `Verifying v${ver}…` : `正在校验 v${ver}…`;
       break;
     case "ready_to_restart":
-      label = `↻ ${ver}`;
+      iconSvg = svgRefresh;
+      text = ver;
       title = en
         ? `v${ver} ready — click to restart cleanly`
         : `v${ver} 已就绪 · 点击平滑重启`;
       break;
     case "flushing":
     case "installing":
-      label = "↻ …";
+      iconSvg = svgRefreshSpin;
+      text = "…";
       title = en ? `Restarting into v${ver}…` : `正在重启至 v${ver}…`;
       break;
     case "error":
-      label = `↑ ${ver} !`;
+      iconSvg = svgAlert;
+      text = ver;
       title = updateStatus.error
         ? `${en ? "Update failed" : "更新失败"}: ${updateStatus.error}`
         : en
@@ -842,7 +860,8 @@ function renderUpdateControls() {
           : "更新失败 · 点击重试";
       break;
     default:
-      label = `↑ ${ver}`;
+      iconSvg = svgArrowUp;
+      text = ver;
       title = updateStatus.can_apply
         ? en
           ? `Update to v${ver} — click to download & restart`
@@ -853,7 +872,12 @@ function renderUpdateControls() {
       break;
   }
 
-  updatePillEl.textContent = label;
+  const iconEl = document.createElement("span");
+  iconEl.className = "update-pill-icon";
+  iconEl.innerHTML = iconSvg;
+  const textEl = document.createElement("span");
+  textEl.textContent = text;
+  updatePillEl.replaceChildren(iconEl, textEl);
   updatePillEl.title = title;
   updatePillEl.setAttribute("aria-label", title);
   updatePillEl.disabled = busy;
