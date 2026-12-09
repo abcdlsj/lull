@@ -7,6 +7,15 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.4.7] - 2026-12-09
+
+Lull 0.4.7 refreshes the UI with offline Space Grotesk typography, concentric radii, subtle top rim highlights, quintic press motion, and crisp SVG icons across the updater and settings.
+
+### Changed
+- **Visual polish:** adopted offline Space Grotesk typography, top rim highlights, concentric card/button radii, and quintic ease-out press feedback.
+- **Crisp SVG icons:** replaced remaining Unicode symbols in the update pill, remove buttons, and catalog chevrons with vector SVG icons.
+- **Local signing:** macOS local build scripts now resolve the codesigning identity dynamically instead of hardcoding or falling back straight to ad-hoc.
+
 ## [0.4.6] - 2026-12-03
 
 ### Added
