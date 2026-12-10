@@ -12,11 +12,10 @@
   --dot-track: rgba(245, 243, 238, 0.16);
   --dot-fill: rgba(245, 243, 238, 0.78);
   --dock-rule: rgba(245, 243, 238, 0.14);
-  --tide-base: rgba(242, 238, 228, 0.025);
-  --tide-mid: rgba(242, 238, 228, 0.055);
-  --tide-crest: rgba(245, 242, 235, 0.145);
-  --tide-edge: rgba(245, 243, 238, 0.28);
-  --tide-bleed: rgba(242, 238, 228, 0.075);
+  --tide-base: rgba(242, 238, 228, 0.01);
+  --tide-mid: rgba(242, 238, 228, 0.022);
+  --tide-crest: rgba(245, 242, 235, 0.048);
+  --tide-bleed: rgba(242, 238, 228, 0.018);
   --key-border: rgba(245, 243, 238, 0.24);
   --key-bg: rgba(245, 243, 238, 0.05);
   --key-matched-bg: rgba(245, 243, 238, 0.22);
@@ -35,11 +34,10 @@
   --dot-track: rgba(188, 224, 210, 0.18);
   --dot-fill: rgba(196, 234, 218, 0.82);
   --dock-rule: rgba(196, 234, 218, 0.15);
-  --tide-base: rgba(164, 218, 198, 0.03);
-  --tide-mid: rgba(164, 218, 198, 0.065);
-  --tide-crest: rgba(176, 226, 208, 0.16);
-  --tide-edge: rgba(196, 234, 218, 0.3);
-  --tide-bleed: rgba(164, 218, 198, 0.085);
+  --tide-base: rgba(164, 218, 198, 0.012);
+  --tide-mid: rgba(164, 218, 198, 0.026);
+  --tide-crest: rgba(176, 226, 208, 0.054);
+  --tide-bleed: rgba(164, 218, 198, 0.02);
   --key-border: rgba(196, 234, 218, 0.26);
   --key-bg: rgba(196, 234, 218, 0.06);
   --key-matched-bg: rgba(196, 234, 218, 0.24);
@@ -57,11 +55,10 @@
   --dot-track: rgba(240, 210, 182, 0.18);
   --dot-fill: rgba(244, 214, 184, 0.82);
   --dock-rule: rgba(244, 214, 184, 0.15);
-  --tide-base: rgba(238, 190, 146, 0.03);
-  --tide-mid: rgba(238, 190, 146, 0.065);
-  --tide-crest: rgba(242, 200, 160, 0.16);
-  --tide-edge: rgba(244, 214, 184, 0.3);
-  --tide-bleed: rgba(238, 190, 146, 0.085);
+  --tide-base: rgba(238, 190, 146, 0.012);
+  --tide-mid: rgba(238, 190, 146, 0.026);
+  --tide-crest: rgba(242, 200, 160, 0.054);
+  --tide-bleed: rgba(238, 190, 146, 0.02);
   --key-border: rgba(244, 214, 184, 0.26);
   --key-bg: rgba(244, 214, 184, 0.06);
   --key-matched-bg: rgba(244, 214, 184, 0.24);
@@ -79,11 +76,10 @@
   --dot-track: rgba(192, 212, 244, 0.18);
   --dot-fill: rgba(212, 228, 252, 0.82);
   --dock-rule: rgba(212, 228, 252, 0.15);
-  --tide-base: rgba(164, 194, 244, 0.03);
-  --tide-mid: rgba(164, 194, 244, 0.065);
-  --tide-crest: rgba(182, 208, 248, 0.165);
-  --tide-edge: rgba(212, 228, 252, 0.3);
-  --tide-bleed: rgba(164, 194, 244, 0.085);
+  --tide-base: rgba(164, 194, 244, 0.012);
+  --tide-mid: rgba(164, 194, 244, 0.026);
+  --tide-crest: rgba(182, 208, 248, 0.056);
+  --tide-bleed: rgba(164, 194, 244, 0.02);
   --key-border: rgba(212, 228, 252, 0.26);
   --key-bg: rgba(212, 228, 252, 0.06);
   --key-matched-bg: rgba(212, 228, 252, 0.24);
@@ -101,11 +97,10 @@
   --dot-track: rgba(234, 226, 214, 0.16);
   --dot-fill: rgba(240, 234, 222, 0.8);
   --dock-rule: rgba(240, 234, 222, 0.14);
-  --tide-base: rgba(232, 224, 210, 0.028);
-  --tide-mid: rgba(232, 224, 210, 0.06);
-  --tide-crest: rgba(238, 232, 220, 0.15);
-  --tide-edge: rgba(240, 234, 222, 0.28);
-  --tide-bleed: rgba(232, 224, 210, 0.075);
+  --tide-base: rgba(232, 224, 210, 0.01);
+  --tide-mid: rgba(232, 224, 210, 0.024);
+  --tide-crest: rgba(238, 232, 220, 0.05);
+  --tide-bleed: rgba(232, 224, 210, 0.018);
   --key-border: rgba(240, 234, 222, 0.24);
   --key-bg: rgba(240, 234, 222, 0.055);
   --key-matched-bg: rgba(240, 234, 222, 0.22);
@@ -164,10 +159,9 @@ body {
   background: linear-gradient(
     90deg,
     var(--tide-base) 0%,
-    var(--tide-mid) 70%,
+    var(--tide-mid) 74%,
     var(--tide-crest) 100%
   );
-  border-right: 1px solid var(--tide-edge);
   transform: translate3d(-100%, 0, 0);
   will-change: transform;
 }
@@ -178,8 +172,13 @@ body {
   top: 0;
   bottom: 0;
   left: 100%;
-  width: 104px;
-  background: linear-gradient(90deg, var(--tide-bleed) 0%, transparent 100%);
+  width: clamp(160px, 16vw, 240px);
+  background: linear-gradient(
+    90deg,
+    var(--tide-crest) 0%,
+    var(--tide-bleed) 42%,
+    transparent 100%
+  );
   pointer-events: none;
 }
 
