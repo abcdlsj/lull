@@ -110,7 +110,10 @@ if (isSecondary) {
 }
 
 let latestSnap: UiSnapshot | null = null;
-let lastProgressRatio = -1;
+let tideAnim: Animation | null = null;
+let tideAnimKey = "";
+let lastDotsKey = "";
+let lastRandomKeyRender = "";
 let lastSeqKey = "";
 let holdStartMs: number | null = null;
 let holdRaf: number | null = null;
@@ -133,22 +136,57 @@ function formatTime(sec: number): string {
   return `${m}:${rem.toString().padStart(2, "0")}`;
 }
 
-function setTideProgress(ratio: number, immediate: boolean) {
-  const clamped = Math.min(1, Math.max(0, ratio));
-  if (immediate || lastProgressRatio < 0 || clamped < lastProgressRatio - 0.05) {
-    tideFillEl.style.transition = "none";
-    tideFillEl.style.setProperty("--progress", clamped.toFixed(4));
-    void tideFillEl.offsetWidth;
-    tideFillEl.style.transition = "";
-  } else {
-    tideFillEl.style.setProperty("--progress", clamped.toFixed(4));
+function stopTideAnimation() {
+  if (tideAnim) {
+    tideAnim.cancel();
+    tideAnim = null;
   }
-  lastProgressRatio = clamped;
+  tideAnimKey = "";
+}
+
+function syncTideAnimation(
+  breakSeq: number,
+  totalSec: number,
+  elapsedSec: number,
+  reset: boolean,
+) {
+  const durationMs = Math.max(1000, totalSec * 1000);
+  const clampedElapsedMs = Math.min(durationMs, Math.max(0, elapsedSec * 1000));
+  const key = `${breakSeq}:${durationMs}`;
+
+  if (reset || !tideAnim || tideAnimKey !== key) {
+    stopTideAnimation();
+    tideAnim = tideFillEl.animate(
+      [
+        { transform: "translate3d(-100%, 0, 0)" },
+        { transform: "translate3d(0%, 0, 0)" },
+      ],
+      {
+        duration: durationMs,
+        easing: "linear",
+        fill: "forwards",
+      },
+    );
+    tideAnim.currentTime = clampedElapsedMs;
+    tideAnimKey = key;
+    return;
+  }
+
+  // `break_elapsed_sec` is floored to whole seconds by the backend FSM, so
+  // continuous compositor time normally sits in `[elapsedSec*1000, (elapsedSec+1)*1000)`.
+  // Only resync on large jumps (e.g. system sleep/wake) to keep 60/120Hz glide uninterrupted.
+  const currentMs = typeof tideAnim.currentTime === "number" ? tideAnim.currentTime : 0;
+  if (currentMs < clampedElapsedMs - 350 || currentMs > clampedElapsedMs + 1600) {
+    tideAnim.currentTime = clampedElapsedMs;
+  }
 }
 
 function renderRhythmDots(completed: number, total: number) {
   const count = Math.max(1, Math.min(8, total));
   const activeCount = Math.min(count, completed + 1);
+  const key = `${activeCount}/${count}`;
+  if (key === lastDotsKey) return;
+  lastDotsKey = key;
   let html = "";
   for (let i = 0; i < count; i++) {
     const cls = i < activeCount ? "rhythm-dot filled" : "rhythm-dot";
@@ -159,6 +197,10 @@ function renderRhythmDots(completed: number, total: number) {
 
 function renderRandomKeys(lang: Language, sequence: string[], matched: number) {
   const key = sequence.join("");
+  const renderKey = `${lang}:${key}:${matched}`;
+  if (renderKey === lastRandomKeyRender) return;
+  lastRandomKeyRender = renderKey;
+
   const resetHappened = lastSeqKey !== "" && lastSeqKey !== key && matched === 0;
   lastSeqKey = key;
 
@@ -228,14 +270,21 @@ function render(snap: UiSnapshot) {
     veilEl.dataset.theme = theme.id;
   }
 
-  const enteredBreak = prevPhase !== "break_locked" && snap.phase === "break_locked";
+  const inBreak = snap.phase === "break_locked" || snap.phase === "break_skippable";
+  const wasInBreak = prevPhase === "break_locked" || prevPhase === "break_skippable";
+  const enteredBreak = !wasInBreak && inBreak;
   if (enteredBreak) {
     lastSeqKey = "";
+    lastRandomKeyRender = "";
     ensurePrimaryFocus();
   }
 
   if (isSecondary) {
     return;
+  }
+
+  if (!inBreak) {
+    stopTideAnimation();
   }
 
   const pool = snap.break_kind === "long" ? LONG_CUES[lang] : MICRO_CUES[lang];
@@ -255,15 +304,23 @@ function render(snap: UiSnapshot) {
   countdownLabelEl.textContent = lang === "en" ? "REMAINING" : "剩余时间";
   renderRhythmDots(snap.completed_micros_since_long, snap.long_every_n_micros);
 
-  const total = Math.max(1, snap.break_total_sec);
-  const ratio = Math.min(1, Math.max(0, snap.break_elapsed_sec / total));
-  setTideProgress(ratio, enteredBreak || prevSeq !== snap.break_seq);
+  if (inBreak) {
+    syncTideAnimation(
+      snap.break_seq,
+      snap.break_total_sec,
+      snap.break_elapsed_sec,
+      enteredBreak || prevSeq !== snap.break_seq,
+    );
+  }
   countdownEl.textContent = formatTime(snap.break_remaining_sec);
 
   if (snap.phase !== "break_skippable" || !snap.unlock_challenge) {
     cancelHoldEsc();
-    frictionEl.classList.remove("visible", "active", "shake");
-    frictionEl.innerHTML = "";
+    if (lastRandomKeyRender !== "" || frictionEl.innerHTML !== "") {
+      lastRandomKeyRender = "";
+      frictionEl.classList.remove("visible", "active", "shake");
+      frictionEl.innerHTML = "";
+    }
     return;
   }
 
