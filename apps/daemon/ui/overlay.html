@@ -8,13 +8,11 @@
   </head>
   <body>
     <main class="veil" id="veil" data-theme="ink">
-      <div class="atmosphere" aria-hidden="true"></div>
-      <div class="grain" aria-hidden="true"></div>
-      <div class="motif-layer" aria-hidden="true">
-        <div class="horizon-rule"></div>
-        <div class="zen-axis-v"></div>
-        <div class="zen-axis-h"></div>
+      <div class="ambient" aria-hidden="true"></div>
+      <div class="tide-stage" aria-hidden="true">
+        <div class="tide-fill" id="tide-fill"></div>
       </div>
+      <div class="grain" aria-hidden="true"></div>
 
       <header class="meta-bar" aria-hidden="true">
         <span class="meta-clock" id="meta-clock"></span>
@@ -24,41 +22,20 @@
         </div>
       </header>
 
-      <section class="center" id="primary-center">
-        <div class="aperture" aria-hidden="true">
-          <div class="breath-aura"></div>
-          <div class="breath-ring-outer"></div>
-          <div class="breath-ring-inner"></div>
-          <div class="ripple ripple-a"></div>
-          <div class="ripple ripple-b"></div>
-          <svg class="aperture-svg" viewBox="0 0 180 180">
-            <g class="compass-ticks">
-              <line x1="90" y1="6" x2="90" y2="16" />
-              <line x1="90" y1="164" x2="90" y2="174" />
-              <line x1="6" y1="90" x2="16" y2="90" />
-              <line x1="164" y1="90" x2="174" y2="90" />
-            </g>
-            <circle class="ring-track" cx="90" cy="90" r="62"></circle>
-            <circle class="ring-progress" id="ring-progress" cx="90" cy="90" r="62"></circle>
-          </svg>
-          <div class="aperture-core">
-            <svg class="mini-shutter" viewBox="0 0 32 32">
-              <g transform="rotate(-10 16 16)">
-                <path class="shutter-top" d="M6 14.4 A10.2 10.2 0 0 1 26 14.4 Z" />
-                <path class="shutter-bot" d="M25.2 18.6 A10.2 10.2 0 0 1 6.8 18.6 Z" />
-              </g>
-            </svg>
+      <section class="bottom-dock" id="primary-dock">
+        <div class="dock-rule" aria-hidden="true"></div>
+        <div class="dock-row">
+          <div class="dock-left">
+            <p class="whisper" id="whisper">暂离屏幕 · 远眺片刻</p>
+            <p class="prompt" id="prompt">视线移向六米外的远处，缓慢眨眼两次</p>
+            <footer class="friction-zone" id="friction-zone" aria-live="polite"></footer>
+          </div>
+          <div class="dock-right">
             <div class="countdown" id="countdown">0:20</div>
+            <div class="countdown-label" id="countdown-label">剩余时间</div>
           </div>
         </div>
-
-        <div class="copy">
-          <p class="prompt" id="prompt">视线移向六米外的远处，缓慢眨眼两次</p>
-          <p class="whisper" id="whisper">此刻无需思考 · 跟随光环缓慢呼吸</p>
-        </div>
       </section>
-
-      <footer class="friction-zone" id="friction-zone" aria-live="polite"></footer>
     </main>
     <script type="module" src="./overlay.ts"></script>
   </body>

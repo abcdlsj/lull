@@ -2,88 +2,113 @@
 
 :root {
   /* Theme 1: ink — 墨影 · Nocturnal Obsidian */
-  --veil-bg: rgba(11, 11, 13, 0.87);
-  --wash-a: rgba(235, 226, 208, 0.085);
-  --wash-b: rgba(176, 190, 208, 0.065);
+  --veil-bg: rgba(11, 11, 13, 0.89);
+  --wash-a: rgba(235, 226, 208, 0.045);
+  --wash-b: rgba(176, 190, 208, 0.035);
   --ivory: #f5f3ee;
-  --text-primary: rgba(245, 243, 238, 0.92);
-  --text-whisper: rgba(235, 232, 224, 0.48);
-  --text-meta: rgba(235, 232, 224, 0.36);
-  --ring-track: rgba(245, 243, 238, 0.14);
-  --ring-arc: rgba(245, 243, 238, 0.92);
-  --halo-core: rgba(242, 238, 228, 0.24);
-  --halo-mid: rgba(242, 238, 228, 0.09);
-  --halo-stroke: rgba(245, 243, 238, 0.38);
-  --arc-glow: rgba(245, 243, 238, 0.36);
+  --text-primary: rgba(245, 243, 238, 0.86);
+  --text-whisper: rgba(235, 232, 224, 0.42);
+  --text-meta: rgba(235, 232, 224, 0.34);
+  --dot-track: rgba(245, 243, 238, 0.16);
+  --dot-fill: rgba(245, 243, 238, 0.78);
+  --dock-rule: rgba(245, 243, 238, 0.14);
+  --tide-base: rgba(242, 238, 228, 0.025);
+  --tide-mid: rgba(242, 238, 228, 0.055);
+  --tide-crest: rgba(245, 242, 235, 0.145);
+  --tide-edge: rgba(245, 243, 238, 0.28);
+  --tide-bleed: rgba(242, 238, 228, 0.075);
+  --key-border: rgba(245, 243, 238, 0.24);
+  --key-bg: rgba(245, 243, 238, 0.05);
+  --key-matched-bg: rgba(245, 243, 238, 0.22);
   --warn: #d9938b;
 }
 
 /* Theme 2: mist — 远山 · Pine Mist */
 .veil[data-theme="mist"] {
-  --veil-bg: rgba(11, 19, 18, 0.88);
-  --wash-a: rgba(154, 208, 188, 0.13);
-  --wash-b: rgba(122, 166, 178, 0.085);
+  --veil-bg: rgba(11, 19, 18, 0.9);
+  --wash-a: rgba(154, 208, 188, 0.06);
+  --wash-b: rgba(122, 166, 178, 0.04);
   --ivory: #eaf4ef;
-  --text-primary: rgba(234, 244, 239, 0.92);
-  --text-whisper: rgba(204, 226, 216, 0.5);
-  --text-meta: rgba(204, 226, 216, 0.38);
-  --ring-track: rgba(188, 224, 210, 0.16);
-  --ring-arc: rgba(196, 234, 218, 0.92);
-  --halo-core: rgba(160, 214, 194, 0.28);
-  --halo-mid: rgba(160, 214, 194, 0.1);
-  --halo-stroke: rgba(186, 228, 212, 0.44);
-  --arc-glow: rgba(168, 222, 202, 0.42);
+  --text-primary: rgba(234, 244, 239, 0.88);
+  --text-whisper: rgba(204, 226, 216, 0.44);
+  --text-meta: rgba(204, 226, 216, 0.36);
+  --dot-track: rgba(188, 224, 210, 0.18);
+  --dot-fill: rgba(196, 234, 218, 0.82);
+  --dock-rule: rgba(196, 234, 218, 0.15);
+  --tide-base: rgba(164, 218, 198, 0.03);
+  --tide-mid: rgba(164, 218, 198, 0.065);
+  --tide-crest: rgba(176, 226, 208, 0.16);
+  --tide-edge: rgba(196, 234, 218, 0.3);
+  --tide-bleed: rgba(164, 218, 198, 0.085);
+  --key-border: rgba(196, 234, 218, 0.26);
+  --key-bg: rgba(196, 234, 218, 0.06);
+  --key-matched-bg: rgba(196, 234, 218, 0.24);
 }
 
 /* Theme 3: dusk — 暮岚 · Amber Dusk */
 .veil[data-theme="dusk"] {
-  --veil-bg: rgba(20, 14, 12, 0.88);
-  --wash-a: rgba(236, 184, 138, 0.135);
-  --wash-b: rgba(194, 142, 124, 0.085);
+  --veil-bg: rgba(20, 14, 12, 0.9);
+  --wash-a: rgba(236, 184, 138, 0.065);
+  --wash-b: rgba(194, 142, 124, 0.04);
   --ivory: #f6ece0;
-  --text-primary: rgba(246, 236, 224, 0.92);
-  --text-whisper: rgba(236, 214, 194, 0.5);
-  --text-meta: rgba(236, 214, 194, 0.38);
-  --ring-track: rgba(240, 210, 182, 0.16);
-  --ring-arc: rgba(244, 214, 184, 0.92);
-  --halo-core: rgba(238, 190, 144, 0.28);
-  --halo-mid: rgba(238, 190, 144, 0.1);
-  --halo-stroke: rgba(242, 206, 172, 0.44);
-  --arc-glow: rgba(240, 196, 152, 0.42);
+  --text-primary: rgba(246, 236, 224, 0.88);
+  --text-whisper: rgba(236, 214, 194, 0.44);
+  --text-meta: rgba(236, 214, 194, 0.36);
+  --dot-track: rgba(240, 210, 182, 0.18);
+  --dot-fill: rgba(244, 214, 184, 0.82);
+  --dock-rule: rgba(244, 214, 184, 0.15);
+  --tide-base: rgba(238, 190, 146, 0.03);
+  --tide-mid: rgba(238, 190, 146, 0.065);
+  --tide-crest: rgba(242, 200, 160, 0.16);
+  --tide-edge: rgba(244, 214, 184, 0.3);
+  --tide-bleed: rgba(238, 190, 146, 0.085);
+  --key-border: rgba(244, 214, 184, 0.26);
+  --key-bg: rgba(244, 214, 184, 0.06);
+  --key-matched-bg: rgba(244, 214, 184, 0.24);
 }
 
 /* Theme 4: indigo — 静夜 · Deep Indigo */
 .veil[data-theme="indigo"] {
-  --veil-bg: rgba(11, 14, 24, 0.89);
-  --wash-a: rgba(154, 184, 236, 0.135);
-  --wash-b: rgba(132, 148, 214, 0.085);
+  --veil-bg: rgba(11, 14, 24, 0.91);
+  --wash-a: rgba(154, 184, 236, 0.065);
+  --wash-b: rgba(132, 148, 214, 0.04);
   --ivory: #edf2fb;
-  --text-primary: rgba(237, 242, 251, 0.92);
-  --text-whisper: rgba(204, 218, 242, 0.5);
-  --text-meta: rgba(204, 218, 242, 0.38);
-  --ring-track: rgba(192, 212, 244, 0.16);
-  --ring-arc: rgba(212, 228, 252, 0.92);
-  --halo-core: rgba(164, 194, 244, 0.28);
-  --halo-mid: rgba(164, 194, 244, 0.1);
-  --halo-stroke: rgba(194, 216, 248, 0.44);
-  --arc-glow: rgba(176, 204, 248, 0.44);
+  --text-primary: rgba(237, 242, 251, 0.88);
+  --text-whisper: rgba(204, 218, 242, 0.44);
+  --text-meta: rgba(204, 218, 242, 0.36);
+  --dot-track: rgba(192, 212, 244, 0.18);
+  --dot-fill: rgba(212, 228, 252, 0.82);
+  --dock-rule: rgba(212, 228, 252, 0.15);
+  --tide-base: rgba(164, 194, 244, 0.03);
+  --tide-mid: rgba(164, 194, 244, 0.065);
+  --tide-crest: rgba(182, 208, 248, 0.165);
+  --tide-edge: rgba(212, 228, 252, 0.3);
+  --tide-bleed: rgba(164, 194, 244, 0.085);
+  --key-border: rgba(212, 228, 252, 0.26);
+  --key-bg: rgba(212, 228, 252, 0.06);
+  --key-matched-bg: rgba(212, 228, 252, 0.24);
 }
 
 /* Theme 5: stone — 素石 · Warm Ash */
 .veil[data-theme="stone"] {
-  --veil-bg: rgba(19, 18, 16, 0.87);
-  --wash-a: rgba(232, 224, 210, 0.11);
-  --wash-b: rgba(198, 188, 174, 0.075);
+  --veil-bg: rgba(19, 18, 16, 0.89);
+  --wash-a: rgba(232, 224, 210, 0.055);
+  --wash-b: rgba(198, 188, 174, 0.035);
   --ivory: #f2eee6;
-  --text-primary: rgba(242, 238, 230, 0.92);
-  --text-whisper: rgba(226, 218, 206, 0.48);
-  --text-meta: rgba(226, 218, 206, 0.36);
-  --ring-track: rgba(234, 226, 214, 0.15);
-  --ring-arc: rgba(240, 234, 222, 0.9);
-  --halo-core: rgba(232, 224, 210, 0.25);
-  --halo-mid: rgba(232, 224, 210, 0.09);
-  --halo-stroke: rgba(236, 228, 216, 0.4);
-  --arc-glow: rgba(236, 228, 214, 0.36);
+  --text-primary: rgba(242, 238, 230, 0.88);
+  --text-whisper: rgba(226, 218, 206, 0.42);
+  --text-meta: rgba(226, 218, 206, 0.34);
+  --dot-track: rgba(234, 226, 214, 0.16);
+  --dot-fill: rgba(240, 234, 222, 0.8);
+  --dock-rule: rgba(240, 234, 222, 0.14);
+  --tide-base: rgba(232, 224, 210, 0.028);
+  --tide-mid: rgba(232, 224, 210, 0.06);
+  --tide-crest: rgba(238, 232, 220, 0.15);
+  --tide-edge: rgba(240, 234, 222, 0.28);
+  --tide-bleed: rgba(232, 224, 210, 0.075);
+  --key-border: rgba(240, 234, 222, 0.24);
+  --key-bg: rgba(240, 234, 222, 0.055);
+  --key-matched-bg: rgba(240, 234, 222, 0.22);
 }
 
 * {
@@ -108,115 +133,73 @@ body {
   position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: var(--veil-bg);
   overflow: hidden;
   transition: background 600ms ease;
 }
 
-/* Slow, organic low-contrast atmospheric drift */
-.atmosphere {
+/* Static, zero-motion ambient depth so the veil retains warmth without drawing focus */
+.ambient {
   position: absolute;
-  inset: -20%;
+  inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(50% 46% at 30% 28%, var(--wash-a) 0%, transparent 72%),
-    radial-gradient(54% 50% at 72% 72%, var(--wash-b) 0%, transparent 74%);
-  animation: drift 20s ease-in-out infinite alternate;
+    radial-gradient(56% 52% at 72% 24%, var(--wash-a) 0%, transparent 72%),
+    radial-gradient(48% 46% at 24% 80%, var(--wash-b) 0%, transparent 74%);
+}
+
+/* Peripheral soft-light tide: advances left-to-right so progress reads in peripheral vision */
+.tide-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.tide-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    var(--tide-base) 0%,
+    var(--tide-mid) 70%,
+    var(--tide-crest) 100%
+  );
+  border-right: 1px solid var(--tide-edge);
+  transform: translate3d(calc((var(--progress, 0) - 1) * 100%), 0, 0);
+  transition: transform 950ms linear;
+  will-change: transform;
+}
+
+.tide-fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 104px;
+  background: linear-gradient(90deg, var(--tide-bleed) 0%, transparent 100%);
+  pointer-events: none;
 }
 
 /* Fine architectural matte grain */
 .grain {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
-  opacity: 0.028;
+  opacity: 0.03;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
-}
-
-/* Theme-specific architectural backdrop motifs */
-.motif-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.horizon-rule,
-.zen-axis-v,
-.zen-axis-h {
-  position: absolute;
-  opacity: 0;
-  transition: opacity 600ms ease;
-}
-
-/* Dusk motif: luminous distant horizon line */
-.horizon-rule {
-  top: 50%;
-  left: 10%;
-  right: 10%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(242, 206, 172, 0.28) 28%,
-    rgba(242, 206, 172, 0.08) 50%,
-    rgba(242, 206, 172, 0.28) 72%,
-    transparent 100%
-  );
-  transform: translateY(-56px);
-}
-
-.veil[data-theme="dusk"] .horizon-rule {
-  opacity: 1;
-}
-
-/* Stone motif: minimalist wabi-sabi cross hairlines */
-.zen-axis-v {
-  top: 10%;
-  bottom: 10%;
-  left: 50%;
-  width: 0.75px;
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    rgba(236, 228, 216, 0.2) 24%,
-    transparent 40%,
-    transparent 60%,
-    rgba(236, 228, 216, 0.2) 76%,
-    transparent 100%
-  );
-}
-
-.zen-axis-h {
-  left: 12%;
-  right: 12%;
-  top: 50%;
-  height: 0.75px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(236, 228, 216, 0.2) 26%,
-    transparent 42%,
-    transparent 58%,
-    rgba(236, 228, 216, 0.2) 74%,
-    transparent 100%
-  );
-  transform: translateY(-56px);
-}
-
-.veil[data-theme="stone"] .zen-axis-v,
-.veil[data-theme="stone"] .zen-axis-h {
-  opacity: 1;
 }
 
 /* Whisper-quiet top metadata bar */
 .meta-bar {
   position: absolute;
   top: 34px;
-  left: 42px;
-  right: 42px;
+  left: 48px;
+  right: 48px;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -252,212 +235,103 @@ body {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--ring-track);
+  background: var(--dot-track);
 }
 
 .rhythm-dot.filled {
-  background: var(--ring-arc);
-  opacity: 0.82;
+  background: var(--dot-fill);
 }
 
-/* Centerpiece */
-.center {
-  position: relative;
-  z-index: 2;
+/* Bottom architectural dock: keeps upper 75% open so gaze detaches naturally */
+.bottom-dock {
+  position: absolute;
+  left: 48px;
+  right: 48px;
+  bottom: 42px;
+  z-index: 3;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 36px;
-  padding: 36px;
-  text-align: center;
 }
 
-.aperture {
-  position: relative;
-  width: 176px;
-  height: 176px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Unmistakable luminous breathing aura (6s calm physiological cycle: 3s inhale / 3s exhale) */
-.breath-aura {
-  position: absolute;
-  width: 340px;
-  height: 340px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    var(--halo-core) 0%,
-    var(--halo-mid) 38%,
-    transparent 70%
-  );
-  animation: breath-aura 6s ease-in-out infinite;
-  pointer-events: none;
-}
-
-/* Dual concentric visible breathing halo rings */
-.breath-ring-outer,
-.breath-ring-inner {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.breath-ring-outer {
-  inset: -14px;
-  border: 1px solid var(--halo-stroke);
-  animation: breath-ring-outer 6s ease-in-out infinite;
-}
-
-.breath-ring-inner {
-  inset: 2px;
-  border: 1px solid var(--halo-stroke);
-  animation: breath-ring-inner 6s ease-in-out infinite;
-}
-
-/* Mist motif: tranquil expanding mountain-water ripples */
-.ripple {
-  position: absolute;
-  inset: 8px;
-  border-radius: 50%;
-  border: 1px solid var(--halo-stroke);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.veil[data-theme="mist"] .ripple-a {
-  animation: ripple-out 6s ease-out infinite;
-}
-
-.veil[data-theme="mist"] .ripple-b {
-  animation: ripple-out 6s ease-out 3s infinite;
-}
-
-.aperture-svg {
-  position: absolute;
-  inset: 0;
+.dock-rule {
   width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
+  height: 1px;
+  background: var(--dock-rule);
+  margin-bottom: 26px;
 }
 
-/* Indigo motif: observatory cardinal ticks */
-.compass-ticks {
-  stroke: var(--ring-arc);
-  stroke-width: 1.25;
-  stroke-linecap: round;
-  opacity: 0;
+.dock-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 48px;
 }
 
-.veil[data-theme="indigo"] .compass-ticks {
-  opacity: 0.56;
-}
-
-.ring-track {
-  fill: none;
-  stroke: var(--ring-track);
-  stroke-width: 1.6;
-}
-
-.ring-progress {
-  fill: none;
-  stroke: var(--ring-arc);
-  stroke-width: 2.1;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 8px var(--arc-glow));
-  transition: stroke-dashoffset 480ms linear;
-}
-
-.aperture-core {
-  position: relative;
+.dock-left {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 760px;
 }
 
-.mini-shutter {
-  width: 18px;
-  height: 18px;
-  color: var(--ring-arc);
-  opacity: 0.82;
+.whisper {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--text-whisper);
 }
 
-.shutter-top {
-  fill: currentColor;
-  animation: lid-top 6s ease-in-out infinite;
+.prompt {
+  margin-top: 10px;
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  line-height: 1.45;
+  color: var(--text-primary);
 }
 
-.shutter-bot {
-  fill: currentColor;
-  opacity: 0.62;
-  animation: lid-bot 6s ease-in-out infinite;
+.dock-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  padding-top: 2px;
 }
 
 .countdown {
-  font-size: 27px;
-  font-weight: 400;
-  letter-spacing: 0.04em;
+  font-size: 64px;
+  font-weight: 300;
+  line-height: 0.96;
+  letter-spacing: -0.025em;
   color: var(--ivory);
   font-variant-numeric: tabular-nums;
 }
 
-.copy {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.prompt {
-  font-size: 28px;
+.countdown-label {
+  margin-top: 10px;
+  font-size: 12px;
   font-weight: 400;
-  letter-spacing: 0.035em;
-  line-height: 1.5;
-  color: var(--text-primary);
-  max-width: 720px;
+  letter-spacing: 0.16em;
+  color: var(--text-meta);
 }
 
-.whisper {
-  font-size: 15px;
-  font-weight: 400;
-  letter-spacing: 0.08em;
-  color: var(--text-whisper);
-}
-
-/* Secondary display: serene minimal veil + synced breathing halo */
+/* Secondary display: pure still calm curtain */
+.veil.secondary .tide-stage,
 .veil.secondary .meta-bar,
-.veil.secondary .copy,
-.veil.secondary .countdown,
-.veil.secondary .friction-zone {
+.veil.secondary .bottom-dock {
   display: none;
 }
 
-.veil.secondary .aperture {
-  width: 92px;
-  height: 92px;
-  opacity: 0.72;
-}
-
-.veil.secondary .breath-aura {
-  width: 200px;
-  height: 200px;
-}
-
-/* Bottom low-salience conscious friction zone */
+/* Low-salience conscious friction zone aligned inside bottom dock */
 .friction-zone {
-  position: absolute;
-  bottom: 46px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 2;
+  margin-top: 24px;
+  min-height: 28px;
   display: flex;
   align-items: center;
-  gap: 11px;
-  font-size: 14px;
-  letter-spacing: 0.04em;
+  gap: 10px;
+  font-size: 13.5px;
+  letter-spacing: 0.05em;
   color: var(--text-primary);
   opacity: 0;
   pointer-events: none;
@@ -465,11 +339,11 @@ body {
 }
 
 .friction-zone.visible {
-  opacity: 0.38;
+  opacity: 0.44;
 }
 
 .friction-zone.visible.active {
-  opacity: 0.84;
+  opacity: 0.88;
 }
 
 .friction-zone.shake {
@@ -488,22 +362,22 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 25px;
-  height: 26px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 7px;
   border-radius: 5px;
-  border: 0.5px solid rgba(245, 243, 238, 0.24);
-  background: rgba(245, 243, 238, 0.06);
+  border: 0.5px solid var(--key-border);
+  background: var(--key-bg);
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   letter-spacing: 0;
   transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .key-char.matched {
-  border-color: var(--ring-arc);
-  background: rgba(245, 243, 238, 0.24);
+  border-color: var(--dot-fill);
+  background: var(--key-matched-bg);
   color: #ffffff;
 }
 
@@ -515,18 +389,23 @@ body {
 .hold-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+}
+
+.hold-sec {
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
 }
 
 .ring-svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   transform: rotate(-90deg);
 }
 
 .ring-bg {
   fill: none;
-  stroke: var(--ring-track);
+  stroke: var(--dot-track);
   stroke-width: 1.8;
 }
 
@@ -537,91 +416,15 @@ body {
   stroke-linecap: round;
 }
 
-@keyframes drift {
-  0% {
-    transform: translate3d(-2%, -1.5%, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(2%, 1.5%, 0) scale(1.05);
-  }
-}
-
-@keyframes breath-aura {
-  0%,
-  100% {
-    transform: scale(0.76);
-    opacity: 0.4;
-  }
-  50% {
-    transform: scale(1.24);
-    opacity: 1;
-  }
-}
-
-@keyframes breath-ring-outer {
-  0%,
-  100% {
-    transform: scale(0.92);
-    opacity: 0.14;
-  }
-  50% {
-    transform: scale(1.16);
-    opacity: 0.55;
-  }
-}
-
-@keyframes breath-ring-inner {
-  0%,
-  100% {
-    transform: scale(0.95);
-    opacity: 0.22;
-  }
-  50% {
-    transform: scale(1.09);
-    opacity: 0.65;
-  }
-}
-
-@keyframes ripple-out {
-  0% {
-    transform: scale(0.96);
-    opacity: 0.44;
-  }
-  100% {
-    transform: scale(2.1);
-    opacity: 0;
-  }
-}
-
-@keyframes lid-top {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-1px);
-  }
-}
-
-@keyframes lid-bot {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(1px);
-  }
-}
-
 @keyframes shake {
   0%,
   100% {
-    transform: translateX(-50%);
+    transform: translateX(0);
   }
   25% {
-    transform: translateX(calc(-50% - 5px));
+    transform: translateX(-5px);
   }
   75% {
-    transform: translateX(calc(-50% + 5px));
+    transform: translateX(5px);
   }
 }

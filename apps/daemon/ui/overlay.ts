@@ -25,7 +25,7 @@ const MICRO_CUES: Record<Language, CueCopy[]> = {
   zh: [
     {
       prompt: "视线移向六米外的远处，缓慢眨眼两次",
-      whisper: "此刻无需思考 · 跟随光环缓慢呼吸",
+      whisper: "暂离屏幕 · 远眺片刻",
     },
     {
       prompt: "望向窗外或房间尽头，让双眼自然失焦",
@@ -33,7 +33,7 @@ const MICRO_CUES: Record<Language, CueCopy[]> = {
     },
     {
       prompt: "放松眉心与双肩，轻轻深呼吸一次",
-      whisper: "二十秒的停顿 · 换来更长久的清晰",
+      whisper: "片刻停顿 · 换来更长久的清晰",
     },
     {
       prompt: "轻轻合眼片刻，让视觉归于安静",
@@ -47,7 +47,7 @@ const MICRO_CUES: Record<Language, CueCopy[]> = {
   en: [
     {
       prompt: "Look 20 feet away and blink slowly twice",
-      whisper: "No rush · breathe slowly with the ring",
+      whisper: "Step away · rest your gaze afar",
     },
     {
       prompt: "Gaze past the window and let your focus soften",
@@ -55,7 +55,7 @@ const MICRO_CUES: Record<Language, CueCopy[]> = {
     },
     {
       prompt: "Unclench your jaw and drop your shoulders",
-      whisper: "Twenty quiet seconds for clearer vision",
+      whisper: "A quiet pause for clearer vision",
     },
     {
       prompt: "Close your eyes gently and let the glare fade",
@@ -95,10 +95,11 @@ const params = new URLSearchParams(window.location.search);
 const isSecondary = params.get("role") === "secondary";
 
 const veilEl = document.getElementById("veil") as HTMLElement;
+const tideFillEl = document.getElementById("tide-fill") as HTMLDivElement;
 const promptEl = document.getElementById("prompt") as HTMLParagraphElement;
 const whisperEl = document.getElementById("whisper") as HTMLParagraphElement;
-const ringProgressEl = document.getElementById("ring-progress") as unknown as SVGCircleElement;
 const countdownEl = document.getElementById("countdown") as HTMLDivElement;
+const countdownLabelEl = document.getElementById("countdown-label") as HTMLDivElement;
 const frictionEl = document.getElementById("friction-zone") as HTMLElement;
 const clockEl = document.getElementById("meta-clock") as HTMLSpanElement;
 const kindEl = document.getElementById("meta-kind") as HTMLSpanElement;
@@ -108,11 +109,8 @@ if (isSecondary) {
   veilEl.classList.add("secondary");
 }
 
-const APERTURE_CIRCUMFERENCE = 2 * Math.PI * 62;
-ringProgressEl.style.strokeDasharray = APERTURE_CIRCUMFERENCE.toFixed(2);
-ringProgressEl.style.strokeDashoffset = APERTURE_CIRCUMFERENCE.toFixed(2);
-
 let latestSnap: UiSnapshot | null = null;
+let lastProgressRatio = -1;
 let lastSeqKey = "";
 let holdStartMs: number | null = null;
 let holdRaf: number | null = null;
@@ -133,6 +131,19 @@ function formatTime(sec: number): string {
   const m = Math.floor(s / 60);
   const rem = s % 60;
   return `${m}:${rem.toString().padStart(2, "0")}`;
+}
+
+function setTideProgress(ratio: number, immediate: boolean) {
+  const clamped = Math.min(1, Math.max(0, ratio));
+  if (immediate || lastProgressRatio < 0 || clamped < lastProgressRatio - 0.05) {
+    tideFillEl.style.transition = "none";
+    tideFillEl.style.setProperty("--progress", clamped.toFixed(4));
+    void tideFillEl.offsetWidth;
+    tideFillEl.style.transition = "";
+  } else {
+    tideFillEl.style.setProperty("--progress", clamped.toFixed(4));
+  }
+  lastProgressRatio = clamped;
 }
 
 function renderRhythmDots(completed: number, total: number) {
@@ -171,26 +182,27 @@ function renderRandomKeys(lang: Language, sequence: string[], matched: number) {
   frictionEl.innerHTML = `<span>${prefix}</span><span class="key-seq">${charsHtml}</span>`;
 }
 
-const HOLD_RING_CIRCUMFERENCE = 2 * Math.PI * 9;
+const HOLD_RING_CIRCUMFERENCE = 2 * Math.PI * 8.5;
 
 function renderHoldEsc(lang: Language, requiredMs: number, progress: number) {
   frictionEl.classList.add("visible");
   frictionEl.classList.toggle("active", progress > 0);
-  const dashOffset = HOLD_RING_CIRCUMFERENCE * (1 - Math.min(1, Math.max(0, progress)));
+  const clamped = Math.min(1, Math.max(0, progress));
+  const dashOffset = HOLD_RING_CIRCUMFERENCE * (1 - clamped);
   const secLabel = (requiredMs / 1000).toFixed(1).replace(/\.0$/, "");
-  const text =
-    lang === "en"
-      ? `Need to interrupt · hold Esc (${secLabel}s)`
-      : `确需中断 · 长按 Esc（${secLabel}s）`;
+  const prefix = lang === "en" ? "Need to interrupt · hold" : "确需中断 · 长按";
+  const keyClass = clamped > 0 ? "key-char matched" : "key-char";
   frictionEl.innerHTML = `
     <span class="hold-wrap">
       <svg class="ring-svg" viewBox="0 0 22 22" aria-hidden="true">
-        <circle class="ring-bg" cx="11" cy="11" r="9"></circle>
-        <circle class="ring-fg" cx="11" cy="11" r="9"
+        <circle class="ring-bg" cx="11" cy="11" r="8.5"></circle>
+        <circle class="ring-fg" cx="11" cy="11" r="8.5"
           stroke-dasharray="${HOLD_RING_CIRCUMFERENCE.toFixed(2)}"
           stroke-dashoffset="${dashOffset.toFixed(2)}"></circle>
       </svg>
-      <span>${text}</span>
+      <span>${prefix}</span>
+      <span class="${keyClass}">Esc</span>
+      <span class="hold-sec">(${secLabel}s)</span>
     </span>
   `;
 }
@@ -205,6 +217,7 @@ function ensurePrimaryFocus() {
 
 function render(snap: UiSnapshot) {
   const prevPhase = latestSnap?.phase;
+  const prevSeq = latestSnap?.break_seq;
   latestSnap = snap;
   const lang = snap.language;
 
@@ -215,9 +228,14 @@ function render(snap: UiSnapshot) {
     veilEl.dataset.theme = theme.id;
   }
 
-  if (prevPhase !== "break_locked" && snap.phase === "break_locked") {
+  const enteredBreak = prevPhase !== "break_locked" && snap.phase === "break_locked";
+  if (enteredBreak) {
     lastSeqKey = "";
     ensurePrimaryFocus();
+  }
+
+  if (isSecondary) {
+    return;
   }
 
   const pool = snap.break_kind === "long" ? LONG_CUES[lang] : MICRO_CUES[lang];
@@ -234,17 +252,13 @@ function render(snap: UiSnapshot) {
         ? "MICRO"
         : "微休";
   kindEl.textContent = `${lang === "en" ? theme.en.toUpperCase() : theme.zh} · ${kindLabel}`;
+  countdownLabelEl.textContent = lang === "en" ? "REMAINING" : "剩余时间";
   renderRhythmDots(snap.completed_micros_since_long, snap.long_every_n_micros);
 
   const total = Math.max(1, snap.break_total_sec);
   const ratio = Math.min(1, Math.max(0, snap.break_elapsed_sec / total));
-  const offset = APERTURE_CIRCUMFERENCE * (1 - ratio);
-  ringProgressEl.style.strokeDashoffset = offset.toFixed(2);
+  setTideProgress(ratio, enteredBreak || prevSeq !== snap.break_seq);
   countdownEl.textContent = formatTime(snap.break_remaining_sec);
-
-  if (isSecondary) {
-    return;
-  }
 
   if (snap.phase !== "break_skippable" || !snap.unlock_challenge) {
     cancelHoldEsc();
