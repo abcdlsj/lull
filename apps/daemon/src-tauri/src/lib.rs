@@ -29,6 +29,7 @@ pub struct DaemonState {
     pub platform: Arc<PlatformImpl>,
     pub updater: Arc<UpdateManager>,
     pub config_path: PathBuf,
+    pub config_load_error: Mutex<Option<String>>,
     pub runtime_state_path: PathBuf,
     pub overlay_gen: AtomicU64,
     pub overlay_labels: Mutex<Vec<String>>,
@@ -46,10 +47,20 @@ impl DaemonState {
         self.fsm.lock().snapshot(self.now_ms())
     }
 
+    pub fn persist_config(&self, cfg: &Config) -> anyhow::Result<()> {
+        if let Some(err) = self.config_load_error.lock().as_ref() {
+            anyhow::bail!(
+                "refusing to overwrite {} while existing config has a parse error: {err}",
+                self.config_path.display()
+            );
+        }
+        cfg.save_to(&self.config_path)
+    }
+
     pub fn trust_display_fingerprint(&self, fingerprint: String) -> anyhow::Result<Config> {
         let mut cfg = self.fsm.lock().config().clone();
         cfg.trust_display(fingerprint);
-        cfg.save_to(&self.config_path)?;
+        self.persist_config(&cfg)?;
         self.fsm.lock().update_config(cfg.clone());
         Ok(cfg)
     }
@@ -59,7 +70,7 @@ impl DaemonState {
         cfg.suppression
             .trusted_displays
             .retain(|id| id != fingerprint);
-        cfg.save_to(&self.config_path)?;
+        self.persist_config(&cfg)?;
         self.fsm.lock().update_config(cfg.clone());
         Ok(cfg)
     }
@@ -142,6 +153,8 @@ struct BuiltinShieldApp {
 struct SettingsPayload {
     config: Config,
     config_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    config_error: Option<String>,
     displays: Vec<DisplayInfo>,
     presentation_app_infos: Vec<ResolvedAppInfo>,
     builtin_shield_apps: Vec<BuiltinShieldApp>,
@@ -223,7 +236,7 @@ fn sync_launch_at_login_from_os(app: &AppHandle, state: &DaemonState) -> Config 
         Ok(actual) if actual != config.launch_at_login => {
             config.launch_at_login = actual;
             state.fsm.lock().update_config(config.clone());
-            if let Err(err) = config.save_to(&state.config_path) {
+            if let Err(err) = state.persist_config(&config) {
                 tracing::warn!(error = %err, "failed to persist synced launch_at_login state");
             }
         }
@@ -262,6 +275,7 @@ fn get_settings_payload(app: AppHandle, state: tauri::State<'_, DaemonState>) ->
     SettingsPayload {
         config,
         config_path: state.config_path.display().to_string(),
+        config_error: state.config_load_error.lock().clone(),
         displays: state.platform.list_displays(),
         presentation_app_infos,
         builtin_shield_apps,
@@ -320,8 +334,8 @@ fn save_config(
         };
         res.map_err(|e| format!("failed to update launch at login: {e}"))?;
     }
-    clean
-        .save_to(&state.config_path)
+    state
+        .persist_config(&clean)
         .map_err(|e| e.to_string())?;
     state.fsm.lock().update_config(clean.clone());
     windows::sync_settings_theme(&app, clean.appearance);
@@ -521,26 +535,38 @@ fn start_config_watcher(app: AppHandle, config_path: PathBuf) -> Option<Recommen
         if !touched {
             return;
         }
-        if let Ok(new_cfg) = Config::load_or_create(&path_clone) {
-            let state = app.state::<DaemonState>();
-            let prev_launch = state.fsm.lock().config().launch_at_login;
-            if new_cfg.launch_at_login != prev_launch {
-                let autolaunch = app.autolaunch();
-                if autolaunch.is_enabled().ok() != Some(new_cfg.launch_at_login) {
-                    let res = if new_cfg.launch_at_login {
-                        autolaunch.enable()
-                    } else {
-                        autolaunch.disable()
-                    };
-                    if let Err(err) = res {
-                        tracing::warn!(error = %err, "failed to sync launch_at_login from config.toml");
+        match Config::load_or_create(&path_clone) {
+            Ok(new_cfg) => {
+                let state = app.state::<DaemonState>();
+                *state.config_load_error.lock() = None;
+                let prev_launch = state.fsm.lock().config().launch_at_login;
+                if new_cfg.launch_at_login != prev_launch {
+                    let autolaunch = app.autolaunch();
+                    if autolaunch.is_enabled().ok() != Some(new_cfg.launch_at_login) {
+                        let res = if new_cfg.launch_at_login {
+                            autolaunch.enable()
+                        } else {
+                            autolaunch.disable()
+                        };
+                        if let Err(err) = res {
+                            tracing::warn!(error = %err, "failed to sync launch_at_login from config.toml");
+                        }
                     }
                 }
+                state.fsm.lock().update_config(new_cfg);
+                let snap = state.snapshot();
+                tray::sync_tray(&app, &snap);
+                windows::broadcast_snapshot(&app, &snap);
             }
-            state.fsm.lock().update_config(new_cfg);
-            let snap = state.snapshot();
-            tray::sync_tray(&app, &snap);
-            windows::broadcast_snapshot(&app, &snap);
+            Err(err) => {
+                let state = app.state::<DaemonState>();
+                tracing::warn!(
+                    path = %path_clone.display(),
+                    error = %err,
+                    "failed to reload config.toml; keeping previous config in memory and protecting file from overwrite"
+                );
+                *state.config_load_error.lock() = Some(err.to_string());
+            }
         }
     })
     .ok()?;
@@ -615,7 +641,17 @@ pub fn run() {
 
     let config_path = Config::default_path();
     let runtime_state_path = RuntimeState::default_path();
-    let config = Config::load_or_create(&config_path).unwrap_or_default();
+    let (config, initial_config_error) = match Config::load_or_create(&config_path) {
+        Ok(cfg) => (cfg, None),
+        Err(err) => {
+            tracing::error!(
+                path = %config_path.display(),
+                error = %err,
+                "failed to load config.toml; using defaults in memory without overwriting file"
+            );
+            (Config::default().sanitized(), Some(err.to_string()))
+        }
+    };
     let runtime_state = RuntimeState::load_or_default(&runtime_state_path);
 
     let app_data_dir = dirs::data_local_dir()
@@ -670,6 +706,7 @@ pub fn run() {
         platform,
         updater: Arc::clone(&updater),
         config_path: config_path.clone(),
+        config_load_error: Mutex::new(initial_config_error),
         runtime_state_path,
         overlay_gen: AtomicU64::new(0),
         overlay_labels: Mutex::new(Vec::new()),

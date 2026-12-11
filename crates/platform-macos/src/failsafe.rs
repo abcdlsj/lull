@@ -1,7 +1,7 @@
 use core::ffi::c_void;
 use lull_platform_api::PlatformEvent;
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -10,6 +10,8 @@ const K_CG_SESSION_EVENT_TAP: u32 = 1;
 const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
 const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
 const K_CG_EVENT_KEY_DOWN: u64 = 10;
+const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
 const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
 
 const K_CG_EVENT_FLAG_MASK_SHIFT: u64 = 1 << 17;
@@ -64,6 +66,7 @@ extern "C" {
 struct TapState {
     tx: Sender<PlatformEvent>,
     failsafe_taps: Mutex<Vec<Instant>>,
+    tap: AtomicPtr<c_void>,
 }
 
 /// Starts a listen-only event tap for:
@@ -80,6 +83,7 @@ pub fn start_failsafe_monitor(tx: Sender<PlatformEvent>) {
             let state = Box::into_raw(Box::new(TapState {
                 tx,
                 failsafe_taps: Mutex::new(Vec::with_capacity(4)),
+                tap: AtomicPtr::new(std::ptr::null_mut()),
             })) as *mut c_void;
 
             let mask = 1u64 << K_CG_EVENT_KEY_DOWN;
@@ -102,8 +106,12 @@ pub fn start_failsafe_monitor(tx: Sender<PlatformEvent>) {
             }
 
             unsafe {
+                (* (state as *const TapState))
+                    .tap
+                    .store(tap, Ordering::Release);
                 let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
                 if source.is_null() {
+                    drop(Box::from_raw(state as *mut TapState));
                     return;
                 }
                 let rl = CFRunLoopGetCurrent();
@@ -121,6 +129,21 @@ extern "C" fn event_tap_callback(
     event: *mut c_void,
     user_info: *mut c_void,
 ) -> *mut c_void {
+    if event_type == K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT
+        || event_type == K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT
+    {
+        if !user_info.is_null() {
+            let state = unsafe { &*(user_info as *const TapState) };
+            let tap = state.tap.load(Ordering::Acquire);
+            if !tap.is_null() {
+                unsafe {
+                    CGEventTapEnable(tap, true);
+                }
+            }
+        }
+        return event;
+    }
+
     if event_type as u64 != K_CG_EVENT_KEY_DOWN || event.is_null() || user_info.is_null() {
         return event;
     }
