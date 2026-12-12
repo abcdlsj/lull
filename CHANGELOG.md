@@ -7,6 +7,15 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.4.9] - 2026-12-12
+
+The "+2m" defer shortcut on the pre-break capsule actually works now. It used to be listened for through an event tap that macOS silently blocks until you grant Input Monitoring, so pressing it did nothing; it is now registered as a real macOS hotkey, which needs no permission and only exists during the 15-second capsule window.
+
+### Fixed
+- **`⌘.` defers the break again:** the pre-break defer hotkey is now registered with the system hotkey API instead of a background event tap, so it fires without Input Monitoring or Accessibility permission and is torn down the moment the capsule closes.
+- **No global side effects:** `⌘.` stays untouched in every other app; it is only captured while the pre-break capsule is on screen and a defer is still available.
+- **Fail-safe chord kept:** the hardware `⌃⌥⌘⇧ + Esc` emergency escape is unchanged.
+
 ## [0.4.8] - 2026-12-10
 
 The break screen has been redesigned around a single soft "peripheral tide": a low-contrast band of light sweeps slowly from left to right, so the remaining time is readable from the corner of your eye while the upper half of the screen stays quiet and empty. No rings, no breathing aura, no pulsing icons.
