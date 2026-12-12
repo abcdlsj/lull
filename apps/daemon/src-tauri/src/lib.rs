@@ -78,11 +78,23 @@ impl DaemonState {
     pub fn execute_commands(&self, app: &AppHandle, cmds: Vec<Command>) {
         let snap = self.snapshot();
 
-        // Toggle high-frequency cadence & Cmd+. defer hotkey strictly during PreBreakCue.
+        // Toggle high-frequency cadence during PreBreakCue, and dynamically register
+        // the zero-permission `Cmd + .` defer hotkey only while defer is actually available.
         let in_pre_cue = snap.phase == Phase::PreBreakCue;
         self.platform.set_high_freq_cadence(in_pre_cue);
         #[cfg(target_os = "macos")]
-        self.platform.set_pre_cue_hotkey_active(in_pre_cue);
+        {
+            let defer_hotkey_active = in_pre_cue && snap.can_defer;
+            if self
+                .platform
+                .request_pre_cue_hotkey_active(defer_hotkey_active)
+            {
+                let platform = Arc::clone(&self.platform);
+                let _ = app.run_on_main_thread(move || {
+                    platform.sync_pre_cue_hotkey_on_main_thread();
+                });
+            }
+        }
 
         for cmd in cmds {
             match cmd {

@@ -5,6 +5,8 @@ pub mod display;
 #[cfg(target_os = "macos")]
 pub mod failsafe;
 #[cfg(target_os = "macos")]
+pub mod hotkey;
+#[cfg(target_os = "macos")]
 pub mod idle;
 #[cfg(target_os = "macos")]
 pub mod media;
@@ -15,7 +17,7 @@ pub mod window;
 
 #[cfg(target_os = "macos")]
 mod backend {
-    use crate::{display, failsafe, idle, media, window};
+    use crate::{display, failsafe, hotkey, idle, media, window};
     use lull_core::SignalSnapshot;
     use lull_platform_api::{
         DisplayInfo, DisplayProbe, IdleProbe, MediaProbe, PlatformBackend, PlatformEvent,
@@ -40,7 +42,10 @@ mod backend {
             let display_probe = display::MacDisplayProbe::new(event_tx.clone());
             let window_probe = window::MacWindowProbe::new();
 
-            // Start passive fail-safe & PreBreakCue hotkey watcher (graceful no-op if unprivileged).
+            // Zero-permission Carbon hotkey (`Cmd + .`) dynamically registered only during PreBreakCue.
+            hotkey::init(event_tx.clone());
+
+            // Start passive fail-safe watcher (graceful no-op if unprivileged).
             failsafe::start_failsafe_monitor(event_tx);
 
             Arc::new(Self {
@@ -52,8 +57,12 @@ mod backend {
             })
         }
 
-        pub fn set_pre_cue_hotkey_active(&self, active: bool) {
-            failsafe::set_pre_cue_active(active);
+        pub fn request_pre_cue_hotkey_active(&self, active: bool) -> bool {
+            hotkey::request_active(active)
+        }
+
+        pub fn sync_pre_cue_hotkey_on_main_thread(&self) {
+            hotkey::sync_on_main_thread();
         }
     }
 

@@ -1,7 +1,7 @@
 use core::ffi::c_void;
 use lull_platform_api::PlatformEvent;
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -20,13 +20,6 @@ const K_CG_EVENT_FLAG_MASK_ALTERNATE: u64 = 1 << 19;
 const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 1 << 20;
 
 const KEYCODE_ESCAPE: i64 = 0x35;
-const KEYCODE_PERIOD: i64 = 0x2F;
-
-static PRE_CUE_ACTIVE: AtomicBool = AtomicBool::new(false);
-
-pub fn set_pre_cue_active(active: bool) {
-    PRE_CUE_ACTIVE.store(active, Ordering::Relaxed);
-}
 
 type CGEventTapCallBack = extern "C" fn(
     proxy: *mut c_void,
@@ -69,13 +62,14 @@ struct TapState {
     tap: AtomicPtr<c_void>,
 }
 
-/// Starts a listen-only event tap for:
-/// 1. Hardware Fail-Safe chord: `Ctrl + Opt + Cmd + Shift + Esc` tapped 3x within 2s
-///    (impossible to trigger by muscle memory; destroys all overlays directly from Rust).
-/// 2. Pre-Break HUD defer hotkey: `Cmd + .` (only active during the 15s `PreBreakCue` window).
+/// Starts a listen-only event tap for the Hardware Fail-Safe chord:
+/// `Ctrl + Opt + Cmd + Shift + Esc` tapped 3x within 2s
+/// (impossible to trigger by muscle memory; destroys all overlays directly from Rust).
 ///
 /// If Input Monitoring permission is not granted, exits silently with zero errors;
 /// the Break Overlay still handles in-window keyboard shortcuts and the Rust Watchdog remains active.
+/// (The `PreBreakCue` defer hotkey `Cmd + .` is handled separately via zero-permission Carbon
+/// `RegisterEventHotKey` in `hotkey.rs`.)
 pub fn start_failsafe_monitor(tx: Sender<PlatformEvent>) {
     thread::Builder::new()
         .name("lull-failsafe-tap".into())
@@ -157,7 +151,7 @@ extern "C" fn event_tap_callback(
         | K_CG_EVENT_FLAG_MASK_ALTERNATE
         | K_CG_EVENT_FLAG_MASK_COMMAND;
 
-    // 1. Hardware Fail-Safe: Ctrl+Opt+Cmd+Shift+Esc 3x within 2s
+    // Hardware Fail-Safe: Ctrl+Opt+Cmd+Shift+Esc 3x within 2s
     if keycode == KEYCODE_ESCAPE && (flags & all_four_mods) == all_four_mods {
         let now = Instant::now();
         let mut taps = state.failsafe_taps.lock();
@@ -167,14 +161,6 @@ extern "C" fn event_tap_callback(
             taps.clear();
             let _ = state.tx.send(PlatformEvent::EmergencyFailSafeChord);
         }
-        return event;
-    }
-
-    // 2. Pre-Break HUD defer hotkey: Cmd+. (without other modifiers) while PreBreakCue is active
-    let cmd_only = (flags & K_CG_EVENT_FLAG_MASK_COMMAND) != 0
-        && (flags & (K_CG_EVENT_FLAG_MASK_SHIFT | K_CG_EVENT_FLAG_MASK_CONTROL | K_CG_EVENT_FLAG_MASK_ALTERNATE)) == 0;
-    if PRE_CUE_ACTIVE.load(Ordering::Relaxed) && keycode == KEYCODE_PERIOD && cmd_only {
-        let _ = state.tx.send(PlatformEvent::PreBreakDeferHotkey);
     }
 
     event
