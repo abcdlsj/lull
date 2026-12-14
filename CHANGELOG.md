@@ -7,6 +7,13 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.4.10] - 2026-12-14
+
+Lull 0.4.10 fixes the `⌘.` shortcut badge alignment on the pre-break HUD capsule so the Command symbol and key label sit cleanly on the same baseline.
+
+### Fixed
+- **HUD shortcut badge alignment:** the pre-break defer button (`⌘.`) now uses the system sans-serif font stack instead of inheriting Space Grotesk, eliminating modifier symbol fallback misalignment.
+
 ## [0.4.9] - 2026-12-12
 
 The "+2m" defer shortcut on the pre-break capsule actually works now. It used to be listened for through an event tap that macOS silently blocks until you grant Input Monitoring, so pressing it did nothing; it is now registered as a real macOS hotkey, which needs no permission and only exists during the 15-second capsule window.
