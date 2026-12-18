@@ -8,8 +8,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, NSObject};
 use objc2::{class, define_class, msg_send, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationOptions, NSAutoresizingMaskOptions, NSColor,
-    NSRunningApplication, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
+    NSApplication, NSApplicationActivationOptions, NSAutoresizingMaskOptions, NSColor, NSEvent,
+    NSRunningApplication, NSScreen, NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
     NSVisualEffectState, NSVisualEffectView, NSWindow, NSWindowAnimationBehavior, NSWindowButton,
     NSWindowCollectionBehavior, NSWindowOrderingMode, NSWindowStyleMask, NSWorkspace,
 };
@@ -321,11 +321,113 @@ fn rect_approx_eq(a: NSRect, b: NSRect, eps: f64) -> bool {
 
 /// Canonical Space/Fullscreen collection behavior so HUD and Break Overlays float over
 /// regular desktops and native fullscreen Spaces without triggering Space switches.
+/// Deliberately omits `Stationary` because combining `Stationary` with `CanJoinAllSpaces` on
+/// an ordered-out window can cause SkyLight to pin its `CGWindowID` to a stale Space across
+/// sleep/wake or Mission Control Space churn.
 pub(crate) fn floating_collection_behavior() -> NSWindowCollectionBehavior {
     NSWindowCollectionBehavior::CanJoinAllSpaces
         | NSWindowCollectionBehavior::FullScreenAuxiliary
-        | NSWindowCollectionBehavior::Stationary
         | NSWindowCollectionBehavior::IgnoresCycle
+}
+
+fn point_in_rect_inclusive(pt: NSPoint, rect: NSRect) -> bool {
+    pt.x >= rect.origin.x
+        && pt.x <= rect.origin.x + rect.size.width
+        && pt.y >= rect.origin.y
+        && pt.y <= rect.origin.y + rect.size.height
+}
+
+fn rect_intersection(a: NSRect, b: NSRect) -> Option<NSRect> {
+    let min_x = a.origin.x.max(b.origin.x);
+    let min_y = a.origin.y.max(b.origin.y);
+    let max_x = (a.origin.x + a.size.width).min(b.origin.x + b.size.width);
+    let max_y = (a.origin.y + a.size.height).min(b.origin.y + b.size.height);
+    if max_x > min_x && max_y > min_y {
+        Some(NSRect::new(
+            NSPoint::new(min_x, min_y),
+            NSSize::new(max_x - min_x, max_y - min_y),
+        ))
+    } else {
+        None
+    }
+}
+
+/// Checks whether a regular window frame has sufficient visible overlap (including a reachable
+/// titlebar) with any connected display's `visibleFrame`. Returns a centered/clamped replacement
+/// on the cursor's screen (or `screens[0]` fallback) if the window drifted off-screen or its
+/// monitor was disconnected.
+pub(crate) fn heal_window_frame_for_screens(
+    frame: NSRect,
+    screens: &[(NSRect, NSRect)],
+    cursor: NSPoint,
+) -> Option<NSRect> {
+    if screens.is_empty() {
+        return None;
+    }
+    let min_vis_w = frame.size.width.clamp(1.0, 64.0);
+    let min_vis_h = frame.size.height.clamp(1.0, 64.0);
+    let top_y = frame.origin.y + frame.size.height;
+    let is_reachable = screens.iter().any(|&(_, vis)| {
+        let vis_min_y = vis.origin.y;
+        let vis_max_y = vis.origin.y + vis.size.height;
+        let titlebar_reachable = top_y >= vis_min_y + 32.0 && top_y <= vis_max_y + 24.0;
+        if !titlebar_reachable {
+            return false;
+        }
+        rect_intersection(frame, vis)
+            .is_some_and(|inter| inter.size.width >= min_vis_w && inter.size.height >= min_vis_h)
+    });
+    if is_reachable {
+        return None;
+    }
+
+    let (_, vis) = screens
+        .iter()
+        .find(|&&(screen_frame, _)| point_in_rect_inclusive(cursor, screen_frame))
+        .copied()
+        .unwrap_or(screens[0]);
+
+    let w = frame.size.width.min(vis.size.width).max(1.0);
+    let h = frame.size.height.min(vis.size.height).max(1.0);
+    let x = (vis.origin.x + (vis.size.width - w) * 0.5).round();
+    let y = (vis.origin.y + (vis.size.height - h) * 0.5).round();
+    Some(NSRect::new(NSPoint::new(x, y), NSSize::new(w, h)))
+}
+
+fn ensure_window_on_visible_screen(mtm: MainThreadMarker, win: &NSWindow) -> bool {
+    let screens: Vec<(NSRect, NSRect)> = NSScreen::screens(mtm)
+        .iter()
+        .map(|s| (s.frame(), s.visibleFrame()))
+        .collect();
+    if let Some(healed) =
+        heal_window_frame_for_screens(win.frame(), &screens, NSEvent::mouseLocation())
+    {
+        win.setFrame_display(healed, true);
+        win.invalidateShadow();
+        true
+    } else {
+        false
+    }
+}
+
+/// Forces SkyLight to detach a stale Space binding by cycling through `MoveToActiveSpace`
+/// (mutually exclusive with `CanJoinAllSpaces`) and restoring the window's original
+/// `collectionBehavior`.
+fn rebind_window_to_active_space(win: &NSWindow, make_key: bool) {
+    let orig = win.collectionBehavior();
+    let rebind = (orig
+        - NSWindowCollectionBehavior::CanJoinAllSpaces
+        - NSWindowCollectionBehavior::Stationary)
+        | NSWindowCollectionBehavior::MoveToActiveSpace;
+    win.setCollectionBehavior(rebind);
+    win.orderOut(None);
+    if make_key {
+        win.makeKeyAndOrderFront(None);
+    } else {
+        win.orderFrontRegardless();
+    }
+    win.setCollectionBehavior(orig);
+    win.invalidateShadow();
 }
 
 /// Activates Lull on macOS, preferring macOS 14+ Cooperative Activation `[NSApp activate]`
@@ -449,19 +551,29 @@ fn attach_vibrancy(win: &NSWindow, material: NSVisualEffectMaterial, corner_radi
     }
 }
 
-/// Activates the accessory app and brings a regular window (such as Settings) to the front.
+/// Activates the accessory app and brings a regular window (such as Settings) to the front,
+/// self-healing hidden-app, miniaturized, off-screen, or stale-Space states after long uptime.
 ///
 /// # Safety
 /// Must be called on the main thread with a valid `NSWindow*`.
 pub unsafe fn activate_app_and_focus_window(ns_window_ptr: *mut c_void) {
     let mtm = MainThreadMarker::new_unchecked();
+    let app = NSApplication::sharedApplication(mtm);
+    if app.isHidden() {
+        app.unhideWithoutActivation();
+    }
     if !ns_window_ptr.is_null() {
         let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
         if win.isMiniaturized() {
             win.deminiaturize(None);
         }
+        ensure_window_on_visible_screen(mtm, win);
         activate_application(mtm);
         win.makeKeyAndOrderFront(None);
+        if !win.isOnActiveSpace() || !win.isVisible() {
+            rebind_window_to_active_space(win, true);
+            activate_application(mtm);
+        }
     } else {
         activate_application(mtm);
     }
@@ -540,8 +652,20 @@ pub unsafe fn reveal_pre_break_hud(ns_window_ptr: *mut c_void) {
     if ns_window_ptr.is_null() {
         return;
     }
+    let mtm = MainThreadMarker::new_unchecked();
+    let app = NSApplication::sharedApplication(mtm);
+    if app.isHidden() {
+        app.unhideWithoutActivation();
+    }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+    let behavior = floating_collection_behavior();
+    if win.collectionBehavior() != behavior {
+        win.setCollectionBehavior(behavior);
+    }
     win.orderFrontRegardless();
+    if !win.isOnActiveSpace() || !win.isVisible() {
+        rebind_window_to_active_space(win, false);
+    }
     win.invalidateShadow();
 }
 
@@ -674,13 +798,25 @@ pub unsafe fn reveal_break_overlay(
     if ns_window_ptr.is_null() {
         return;
     }
+    let mtm = MainThreadMarker::new_unchecked();
+    let app = NSApplication::sharedApplication(mtm);
+    if app.isHidden() {
+        app.unhideWithoutActivation();
+    }
     let win: &NSWindow = &*(ns_window_ptr as *const NSWindow);
+    let behavior = floating_collection_behavior();
+    if win.collectionBehavior() != behavior {
+        win.setCollectionBehavior(behavior);
+    }
     let rect = cg_rect_to_appkit_rect(display.x, display.y, display.width, display.height);
     if !rect_approx_eq(win.frame(), rect, 0.5) {
         win.setFrame_display(rect, true);
     }
     win.setIgnoresMouseEvents(false);
     win.orderFrontRegardless();
+    if !win.isOnActiveSpace() || !win.isVisible() {
+        rebind_window_to_active_space(win, false);
+    }
 
     if take_focus {
         remember_previous_frontmost_app();
@@ -750,7 +886,7 @@ mod tests {
         let behavior = floating_collection_behavior();
         assert!(behavior.contains(NSWindowCollectionBehavior::CanJoinAllSpaces));
         assert!(behavior.contains(NSWindowCollectionBehavior::FullScreenAuxiliary));
-        assert!(behavior.contains(NSWindowCollectionBehavior::Stationary));
+        assert!(!behavior.contains(NSWindowCollectionBehavior::Stationary));
         assert!(behavior.contains(NSWindowCollectionBehavior::IgnoresCycle));
 
         assert!(should_assert_overlay_focus(true, false));
@@ -940,5 +1076,89 @@ mod tests {
             (after_center_y - 28.0).abs() <= 0.5,
             "expected keeper to preserve center_y ~28pt after resize, got {after_center_y}"
         );
+    }
+
+    #[test]
+    fn regular_window_offscreen_heal_and_space_rebind() {
+        let screens = vec![
+            (
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(1440.0, 900.0)),
+                NSRect::new(NSPoint::new(0.0, 48.0), NSSize::new(1440.0, 828.0)),
+            ),
+            (
+                NSRect::new(NSPoint::new(1440.0, 0.0), NSSize::new(1920.0, 1080.0)),
+                NSRect::new(NSPoint::new(1440.0, 0.0), NSSize::new(1920.0, 1055.0)),
+            ),
+        ];
+
+        // On-screen window stays untouched.
+        let on_primary = NSRect::new(NSPoint::new(200.0, 140.0), NSSize::new(640.0, 654.0));
+        assert!(heal_window_frame_for_screens(
+            on_primary,
+            &screens,
+            NSPoint::new(400.0, 500.0)
+        )
+        .is_none());
+
+        // Window stranded on disconnected external display is centered on cursor screen.
+        let disconnected = NSRect::new(NSPoint::new(4000.0, 200.0), NSSize::new(640.0, 654.0));
+        let healed = heal_window_frame_for_screens(
+            disconnected,
+            &screens,
+            NSPoint::new(2200.0, 600.0),
+        )
+        .expect("off-screen window should be healed");
+        assert!(healed.origin.x >= 1440.0 && healed.origin.x + healed.size.width <= 3360.0);
+        assert!(healed.origin.y >= 0.0 && healed.origin.y + healed.size.height <= 1055.0);
+
+        // Window with titlebar buried below visible bottom is pulled back.
+        let buried_top = NSRect::new(NSPoint::new(200.0, -610.0), NSSize::new(640.0, 654.0));
+        assert!(heal_window_frame_for_screens(
+            buried_top,
+            &screens,
+            NSPoint::new(400.0, 500.0)
+        )
+        .is_some());
+
+        // Empty display list is a no-op.
+        assert!(heal_window_frame_for_screens(
+            disconnected,
+            &[],
+            NSPoint::new(0.0, 0.0)
+        )
+        .is_none());
+
+        // Real NSWindow Space rebind preserves both floating and regular collectionBehavior.
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let floating_win = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                mtm.alloc(),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(HUD_WIDTH, HUD_HEIGHT)),
+                NSWindowStyleMask::Borderless,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        let expected_floating = floating_collection_behavior();
+        floating_win.setCollectionBehavior(expected_floating);
+        rebind_window_to_active_space(&floating_win, false);
+        assert_eq!(floating_win.collectionBehavior(), expected_floating);
+        floating_win.orderOut(None);
+
+        let regular_win = unsafe {
+            NSWindow::initWithContentRect_styleMask_backing_defer(
+                mtm.alloc(),
+                NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(640.0, 654.0)),
+                NSWindowStyleMask::Titled | NSWindowStyleMask::Closable,
+                NSBackingStoreType::Buffered,
+                false,
+            )
+        };
+        let orig_regular = regular_win.collectionBehavior();
+        rebind_window_to_active_space(&regular_win, true);
+        assert_eq!(regular_win.collectionBehavior(), orig_regular);
+        regular_win.orderOut(None);
     }
 }
