@@ -7,6 +7,13 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.4.11] - 2026-12-18
+
+Lull 0.4.11 fixes macOS menu bar and overlay panels becoming invisible after long uptime, display sleep/wake, or Space switching.
+
+### Fixed
+- **macOS stale-Space & off-screen window recovery:** dropped `Stationary` collection behavior so SkyLight no longer pins hidden panels to stale Spaces, and added automatic off-screen / inactive-Space self-healing when presenting windows.
+
 ## [0.4.10] - 2026-12-14
 
 Lull 0.4.10 fixes the `⌘.` shortcut badge alignment on the pre-break HUD capsule so the Command symbol and key label sit cleanly on the same baseline.
