@@ -784,6 +784,10 @@ let updateStatus: UpdateStatus = {
   can_apply: false,
 };
 let updateClickedAt: number | null = null;
+// The download command replies with the status from when it started, and
+// progress events can arrive before that reply. Applying it after them would
+// pull the pill back to 0% (or back to "downloading" after it finished).
+let updateStatusEvents = 0;
 let lastInputAt = 0;
 let updateCommitting = false;
 let manualCheckPending = false;
@@ -977,8 +981,11 @@ updatePillEl.addEventListener("click", () => {
     return;
   }
   updateClickedAt = Date.now();
+  const events = updateStatusEvents;
   void invoke<UpdateStatus>("updater_download_update")
-    .then(handleUpdateStatus)
+    .then((next) => {
+      if (updateStatusEvents === events) handleUpdateStatus(next);
+    })
     .catch((err) => {
       updateClickedAt = null;
       flashBadge(String(err));
@@ -1046,6 +1053,7 @@ void listen<UiSnapshot>("lull://snapshot", (ev) => {
 });
 
 void listen<UpdateStatus>("updater-status", (ev) => {
+  updateStatusEvents += 1;
   handleUpdateStatus(ev.payload);
 });
 
