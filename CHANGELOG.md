@@ -7,6 +7,15 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [0.4.12] - 2026-12-26
+
+Lull 0.4.12 stops switches from reverting when you trust a display right after editing settings, keeps the unlock key progress steady in break overlays, and stops the update pill from jumping back to 0% after an update starts.
+
+### Fixed
+- **Trusting a display:** unsaved settings changes (including a just-toggled switch) are saved before trusting a display, so the switch no longer flips back; in-flight saves no longer overwrite the display list with an older one.
+- **Break overlay unlock progress:** the unlock key progress is no longer pulled back by the 1 Hz heartbeat; snapshots carry a sequence number taken inside the FSM lock and older snapshots are discarded.
+- **Update progress:** when the download command's reply arrives after progress events, it no longer resets the progress bar to 0% or leaves fast downloads stuck on "downloading".
+
 ## [0.4.11] - 2026-12-18
 
 Lull 0.4.11 fixes macOS menu bar and overlay panels becoming invisible after long uptime, display sleep/wake, or Space switching.
