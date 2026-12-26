@@ -31,6 +31,8 @@ export interface SuppressionReason {
 }
 
 export interface UiSnapshot {
+  /** Daemon order of this snapshot; a lower value than the one shown is stale. */
+  seq: number;
   language: Language;
   appearance: Appearance;
   phase: Phase;

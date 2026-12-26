@@ -258,6 +258,9 @@ function ensurePrimaryFocus() {
 }
 
 function render(snap: UiSnapshot) {
+  // The 1 Hz tick and a key reply can arrive out of order; an older snapshot
+  // would roll the unlock progress back for a moment.
+  if (latestSnap && snap.seq && latestSnap.seq && snap.seq < latestSnap.seq) return;
   const prevPhase = latestSnap?.phase;
   const prevSeq = latestSnap?.break_seq;
   latestSnap = snap;

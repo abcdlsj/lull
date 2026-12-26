@@ -77,6 +77,11 @@ pub enum Command {
 /// Immutable status snapshot sent to the menu bar, HUD capsule, overlay, and Settings UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiSnapshot {
+    /// Order in which the daemon took this snapshot (0 when taken outside the
+    /// daemon). Snapshots are emitted from several threads, so the UI uses this
+    /// to drop one that was taken before the snapshot it already shows.
+    #[serde(default)]
+    pub seq: u64,
     pub language: Language,
     pub appearance: Appearance,
     pub phase: Phase,
@@ -831,6 +836,7 @@ impl FsmEngine {
         };
 
         UiSnapshot {
+            seq: 0,
             language: self.config.language,
             appearance: self.config.appearance,
             phase: self.phase,

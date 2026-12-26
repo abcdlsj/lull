@@ -215,6 +215,8 @@ let selectedLanguage: Language = "zh";
 let selectedAppearance: Appearance = "system";
 let selectedUnlockMode: UnlockMode = "random_keys";
 let saveTimer: number | null = null;
+/** Settles when the latest save_config call returns. */
+let persistInFlight: Promise<void> = Promise.resolve();
 let badgeTimer: number | null = null;
 
 function applyAppearance(appearance: Appearance) {
@@ -653,9 +655,25 @@ function renderDisplays() {
     btn.textContent = isTrusted ? t("display_untrust") : t("display_trust");
     btn.addEventListener("click", async () => {
       const cmd = isTrusted ? "untrust_display" : "trust_display";
-      const updated = await invoke<Config>(cmd, { fingerprint: item.id });
-      populateForm(updated);
-      flashBadge(isTrusted ? t("badge_untrusted") : t("badge_trusted"));
+      // A toggle changed just before this click is still waiting to save. Save it
+      // first, then take only the display list from the reply: refilling the whole
+      // form from it would flip that toggle back, and a save still in flight
+      // would write the old display list over this one.
+      await flushPendingSave();
+      await persistInFlight;
+      try {
+        const updated = await invoke<Config>(cmd, { fingerprint: item.id });
+        if (currentConfig) {
+          currentConfig = {
+            ...currentConfig,
+            suppression: { ...currentConfig.suppression, trusted_displays: updated.suppression.trusted_displays },
+          };
+        }
+        renderDisplays();
+        flashBadge(isTrusted ? t("badge_untrusted") : t("badge_trusted"));
+      } catch (err) {
+        flashBadge(`${t("badge_failed")}: ${String(err)}`);
+      }
     });
 
     row.append(copy, btn);
@@ -718,7 +736,12 @@ async function persistNow() {
   };
 
   try {
-    const saved = await invoke<Config>("save_config", { config: next });
+    const request = invoke<Config>("save_config", { config: next });
+    persistInFlight = request.then(
+      () => undefined,
+      () => undefined,
+    );
+    const saved = await request;
     currentConfig = saved;
     flashBadge(t("badge_synced"));
   } catch (err) {

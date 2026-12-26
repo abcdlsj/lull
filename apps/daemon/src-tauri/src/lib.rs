@@ -8,7 +8,7 @@ use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread;
@@ -32,6 +32,7 @@ pub struct DaemonState {
     pub config_load_error: Mutex<Option<String>>,
     pub runtime_state_path: PathBuf,
     pub overlay_gen: AtomicU64,
+    pub snapshot_seq: AtomicU64,
     pub overlay_labels: Mutex<Vec<String>>,
     pub tray_suppressed: AtomicBool,
     pub last_tray_signature: Mutex<String>,
@@ -44,7 +45,12 @@ impl DaemonState {
     }
 
     pub fn snapshot(&self) -> UiSnapshot {
-        self.fsm.lock().snapshot(self.now_ms())
+        // Numbered while the FSM lock is held, so a higher seq always reflects
+        // a state at least as new as a lower one.
+        let fsm = self.fsm.lock();
+        let mut snap = fsm.snapshot(self.now_ms());
+        snap.seq = self.snapshot_seq.fetch_add(1, Ordering::Relaxed) + 1;
+        snap
     }
 
     pub fn persist_config(&self, cfg: &Config) -> anyhow::Result<()> {
@@ -721,6 +727,7 @@ pub fn run() {
         config_load_error: Mutex::new(initial_config_error),
         runtime_state_path,
         overlay_gen: AtomicU64::new(0),
+        snapshot_seq: AtomicU64::new(0),
         overlay_labels: Mutex::new(Vec::new()),
         tray_suppressed: AtomicBool::new(false),
         last_tray_signature: Mutex::new(String::new()),
