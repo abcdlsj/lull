@@ -316,8 +316,7 @@ body {
   color: var(--text-meta);
 }
 
-/* Secondary display: pure still calm curtain */
-.veil.secondary .tide-stage,
+/* Every display shows the tide. Only the primary shows text and controls. */
 .veil.secondary .meta-bar,
 .veil.secondary .bottom-dock {
   display: none;

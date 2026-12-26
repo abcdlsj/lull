@@ -126,8 +126,10 @@ function updateClock() {
   clockEl.textContent = `${hh}:${mm}`;
 }
 
-updateClock();
-window.setInterval(updateClock, 15_000);
+if (!isSecondary) {
+  updateClock();
+  window.setInterval(updateClock, 15_000);
+}
 
 function formatTime(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
@@ -276,18 +278,25 @@ function render(snap: UiSnapshot) {
   const inBreak = snap.phase === "break_locked" || snap.phase === "break_skippable";
   const wasInBreak = prevPhase === "break_locked" || prevPhase === "break_skippable";
   const enteredBreak = !wasInBreak && inBreak;
-  if (enteredBreak) {
-    lastSeqKey = "";
-    lastRandomKeyRender = "";
-    ensurePrimaryFocus();
+  if (inBreak) {
+    syncTideAnimation(
+      snap.break_seq,
+      snap.break_total_sec,
+      snap.break_elapsed_sec,
+      enteredBreak || prevSeq !== snap.break_seq,
+    );
+  } else {
+    stopTideAnimation();
   }
 
   if (isSecondary) {
     return;
   }
 
-  if (!inBreak) {
-    stopTideAnimation();
+  if (enteredBreak) {
+    lastSeqKey = "";
+    lastRandomKeyRender = "";
+    ensurePrimaryFocus();
   }
 
   const pool = snap.break_kind === "long" ? LONG_CUES[lang] : MICRO_CUES[lang];
@@ -307,14 +316,6 @@ function render(snap: UiSnapshot) {
   countdownLabelEl.textContent = lang === "en" ? "REMAINING" : "剩余时间";
   renderRhythmDots(snap.completed_micros_since_long, snap.long_every_n_micros);
 
-  if (inBreak) {
-    syncTideAnimation(
-      snap.break_seq,
-      snap.break_total_sec,
-      snap.break_elapsed_sec,
-      enteredBreak || prevSeq !== snap.break_seq,
-    );
-  }
   countdownEl.textContent = formatTime(snap.break_remaining_sec);
 
   if (snap.phase !== "break_skippable" || !snap.unlock_challenge) {

@@ -7,6 +7,13 @@ matching the tag and uses it both as the GitHub Release body and as the in-app u
 (`latest.json` → `notes`). Keep the first ~500 characters user-facing and self-contained — that is
 what the update prompt shows.
 
+## [Unreleased]
+
+You can now follow break progress on every display. The same band of light moves across each screen in sync, while the countdown and unlock controls stay on one screen.
+
+### Fixed
+- Secondary displays now show the tide throughout both short and long breaks. Each display scales the animation to its own width.
+
 ## [0.4.12] - 2026-12-26
 
 Lull 0.4.12 stops switches from reverting when you trust a display right after editing settings, keeps the unlock key progress steady in break overlays, and stops the update pill from jumping back to 0% after an update starts.
