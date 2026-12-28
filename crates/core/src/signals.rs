@@ -90,13 +90,49 @@ impl SuppressionReason {
             },
         }
     }
+    pub fn grace_cause_label(&self, lang: Language) -> String {
+        match lang {
+            Language::Zh => match self {
+                Self::MicOrCamera => "音视频通话".to_string(),
+                Self::DisplayMirrored => "屏幕镜像".to_string(),
+                Self::AirPlayActive => "无线投屏".to_string(),
+                Self::UnfamiliarDisplay(name) => format!("陌生外接屏 {name}"),
+                Self::MeetingWindow => "线上会议".to_string(),
+                Self::ScreenSharing => "屏幕共享".to_string(),
+                Self::PresentationApp(_) => "演示放映".to_string(),
+                Self::SystemDnd => "系统勿扰".to_string(),
+                Self::ManualPause => "手动暂停".to_string(),
+                Self::PausedUntilDisplayDisconnect => "外接屏暂停".to_string(),
+            },
+            Language::En => match self {
+                Self::MicOrCamera => "Call / Mic".to_string(),
+                Self::DisplayMirrored => "Mirroring".to_string(),
+                Self::AirPlayActive => "AirPlay".to_string(),
+                Self::UnfamiliarDisplay(name) => format!("Display {name}"),
+                Self::MeetingWindow => "Meeting".to_string(),
+                Self::ScreenSharing => "Screen Sharing".to_string(),
+                Self::PresentationApp(_) => "Presentation".to_string(),
+                Self::SystemDnd => "Do Not Disturb".to_string(),
+                Self::ManualPause => "Manual Pause".to_string(),
+                Self::PausedUntilDisplayDisconnect => "Display Pause".to_string(),
+            },
+        }
+    }
 }
 
-/// Evaluates raw hardware/window signals with the 4-second mic/camera debounce filter
-/// so short voice messages or dictation bursts never falsely freeze the timer.
+/// Minimum continuous duration (seconds) a window-based meeting or screen-sharing heuristic
+/// must persist before suppressing breaks. Because macOS window scans run every 3 seconds,
+/// 5 seconds guarantees at least two independent window scans confirm the window, preventing
+/// single-scan transient popups (e.g. pre-meeting reminder cards) from false-triggering.
+pub const WINDOW_SIGNAL_DEBOUNCE_SEC: u64 = 5;
+
+/// Evaluates raw hardware/window signals with debounce filters so short voice messages,
+/// dictation bursts, and single-scan transient IM popups never falsely freeze the timer.
 #[derive(Debug, Default, Clone)]
 pub struct SuppressionTracker {
     media_active_since_ms: Option<u64>,
+    meeting_window_since_ms: Option<u64>,
+    screen_sharing_since_ms: Option<u64>,
     manual_pause_until_ms: Option<u64>,
     pause_until_disconnect_ids: Option<Vec<String>>,
 }
@@ -207,14 +243,29 @@ impl SuppressionTracker {
             self.media_active_since_ms = None;
         }
 
-        // 4. Meeting window / screen-sharing overlay heuristics
+        // 4. Meeting window / screen-sharing overlay heuristics with continuous debounce
+        // so single-scan transient popups (e.g. pre-meeting reminder cards) never trigger.
         if config.suppression.suppress_on_meeting_or_sharing {
+            let window_debounce_ms = WINDOW_SIGNAL_DEBOUNCE_SEC * 1000;
             if signals.screen_sharing_active {
-                reasons.push(SuppressionReason::ScreenSharing);
+                let start = *self.screen_sharing_since_ms.get_or_insert(now_ms);
+                if now_ms.saturating_sub(start) >= window_debounce_ms {
+                    reasons.push(SuppressionReason::ScreenSharing);
+                }
+            } else {
+                self.screen_sharing_since_ms = None;
             }
             if signals.meeting_window_active {
-                reasons.push(SuppressionReason::MeetingWindow);
+                let start = *self.meeting_window_since_ms.get_or_insert(now_ms);
+                if now_ms.saturating_sub(start) >= window_debounce_ms {
+                    reasons.push(SuppressionReason::MeetingWindow);
+                }
+            } else {
+                self.meeting_window_since_ms = None;
             }
+        } else {
+            self.screen_sharing_since_ms = None;
+            self.meeting_window_since_ms = None;
         }
 
         // 5. Presentation apps (strictly allowlisted, never general fullscreen IDEs/browsers)

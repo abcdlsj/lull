@@ -476,28 +476,32 @@ fn covers_any_display(w: f64, h: f64, displays: &[CGRectRaw], width_ratio: f64, 
         .any(|d| w >= d.size.width * width_ratio && h >= d.size.height * height_ratio)
 }
 
-/// Filters elevated windows owned by IM / conferencing apps so floating share bars,
-/// mini video-call HUDs, and full-screen share borders trigger suppression while normal
-/// chat windows (layer 0), menu bar icons (layer 25 narrow), tooltips, and context menus
-/// (layer >= 100 vertical popups) never produce false positives.
+/// Filters elevated windows owned by IM / conferencing apps so floating share bars
+/// and full-screen share borders trigger suppression while normal chat windows (layer 0),
+/// menu bar icons (layer 25 narrow), IM notification/meeting-reminder cards (e.g. WeCom
+/// `WEWUITransientWindow`), emoji popovers, and right-click menus never produce false positives.
 fn is_elevated_share_window(layer: i32, w: f64, h: f64, displays: &[CGRectRaw]) -> bool {
     if layer < 3 {
         return false;
     }
+    let full_border = covers_any_display(w, h, displays, 0.85, 0.85);
     // macOS status bar icons sit at NSStatusWindowLevel (25) with narrow widths (~20-64px).
+    // Accept only wide horizontal share/recording pills or full-screen share borders.
     if layer == 25 {
-        return w >= 100.0 && h >= 22.0;
+        let status_strip = w >= 120.0 && (20.0..=96.0).contains(&h) && w >= h * 2.4;
+        return status_strip || full_border;
     }
     // Pop-up / screen-saver layers (>= 100): accept only wide horizontal control strips
     // or full-screen sharing frame borders; ignore vertical right-click context menus.
     if layer >= 100 {
-        let wide_strip = w >= 200.0 && (20.0..=96.0).contains(&h);
-        let full_border = covers_any_display(w, h, displays, 0.85, 0.85);
+        let wide_strip = w >= 200.0 && (20.0..=96.0).contains(&h) && w >= h * 2.5;
         return wide_strip || full_border;
     }
-    // Floating / modal / torn-off utility layers (3..=99): catch floating meeting HUDs
-    // (WeCom / Feishu / Tencent Meeting / Zoom) and share control bars.
-    w >= 140.0 && h >= 24.0
+    // Floating / modal utility layers (3..=99): require a horizontal share/recording bar
+    // (narrow height, >= 2.5:1 aspect) or a full-screen sharing frame border so IM toasts,
+    // pre-meeting reminder cards, and floating chat popovers never falsely trigger sharing.
+    let floating_strip = w >= 180.0 && (20.0..=96.0).contains(&h) && w >= h * 2.5;
+    floating_strip || full_border
 }
 
 fn inspect_onscreen_windows(frontmost_pid: i32) -> (bool, bool, bool) {
@@ -739,6 +743,14 @@ mod tests {
         // Floating WeCom/Feishu/Zoom share control bar at NSFloatingWindowLevel (3) or status (25) triggers.
         assert!(is_elevated_share_window(3, 320.0, 44.0, &displays));
         assert!(is_elevated_share_window(25, 260.0, 36.0, &displays));
+        assert!(is_elevated_share_window(3, 1920.0, 1080.0, &displays));
+
+        // WeCom / IM pre-meeting reminder cards, toasts, and floating popovers at layer 3..99 are ignored.
+        assert!(!is_elevated_share_window(3, 340.0, 120.0, &displays));
+        assert!(!is_elevated_share_window(8, 360.0, 160.0, &displays));
+        assert!(!is_elevated_share_window(3, 280.0, 260.0, &displays));
+        assert!(!is_elevated_share_window(3, 150.0, 32.0, &displays));
+        assert!(!is_elevated_share_window(25, 320.0, 180.0, &displays));
 
         // Vertical right-click context menu at popup layer (101) is ignored.
         assert!(!is_elevated_share_window(101, 220.0, 260.0, &displays));

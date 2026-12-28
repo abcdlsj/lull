@@ -142,7 +142,13 @@ fn format_status_line(snap: &UiSnapshot) -> String {
             }
             Phase::PostSuppressionGrace => {
                 let mins = snap.grace_remaining_sec.div_ceil(60).max(1);
-                format!("会后缓冲 · 约 {mins} 分钟后恢复")
+                match &snap.grace_trigger_reason {
+                    Some(reason) => format!(
+                        "会后缓冲（上次：{}）· 约 {mins} 分钟",
+                        reason.grace_cause_label(Language::Zh)
+                    ),
+                    None => format!("会后缓冲 · 约 {mins} 分钟后恢复"),
+                }
             }
         },
         Language::En => match snap.phase {
@@ -166,7 +172,13 @@ fn format_status_line(snap: &UiSnapshot) -> String {
             }
             Phase::PostSuppressionGrace => {
                 let mins = snap.grace_remaining_sec.div_ceil(60).max(1);
-                format!("Soft landing · ~{mins} min")
+                match &snap.grace_trigger_reason {
+                    Some(reason) => format!(
+                        "Soft landing (after {}) · ~{mins} min",
+                        reason.grace_cause_label(Language::En)
+                    ),
+                    None => format!("Soft landing · ~{mins} min"),
+                }
             }
         },
     }
@@ -527,6 +539,30 @@ mod tests {
                 false
             ),
             Some(("Retry update v0.3.1".to_string(), true))
+        );
+    }
+
+    #[test]
+    fn tray_grace_status_line_includes_last_suppression_reason_in_zh_and_en() {
+        let mut cfg = lull_core::Config::default();
+        cfg.language = Language::Zh;
+        let mut snap = lull_core::FsmEngine::new(cfg, lull_core::RuntimeState::default()).snapshot(0);
+        snap.phase = Phase::PostSuppressionGrace;
+        snap.grace_remaining_sec = 140;
+        snap.grace_trigger_reason = Some(lull_core::SuppressionReason::MeetingWindow);
+        assert_eq!(
+            format_status_line(&snap),
+            "会后缓冲（上次：线上会议）· 约 3 分钟"
+        );
+
+        snap.grace_trigger_reason = None;
+        assert_eq!(format_status_line(&snap), "会后缓冲 · 约 3 分钟后恢复");
+
+        snap.language = Language::En;
+        snap.grace_trigger_reason = Some(lull_core::SuppressionReason::ScreenSharing);
+        assert_eq!(
+            format_status_line(&snap),
+            "Soft landing (after Screen Sharing) · ~3 min"
         );
     }
 }

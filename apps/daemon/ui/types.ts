@@ -51,6 +51,7 @@ export interface UiSnapshot {
   unlock_challenge: UnlockChallenge | null;
   suppression_reasons: SuppressionReason[];
   grace_remaining_sec: number;
+  grace_trigger_reason: SuppressionReason | null;
   consecutive_skips: number;
   completed_micros_since_long: number;
   long_every_n_micros: number;

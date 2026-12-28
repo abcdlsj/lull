@@ -15,6 +15,10 @@ const TYPING_BURST_QUIET_GAP_SEC: f64 = 1.5;
 pub const WATCHDOG_MARGIN_SEC: u32 = 5;
 /// Overlay teardown delay after a break naturally finishes (DESIGN.md Section 2.2).
 pub const TEARDOWN_DELAY_SEC: u32 = 3;
+/// Minimum continuous suppression duration (in seconds) required before entering
+/// `PostSuppressionGrace` ("会后缓冲"). Brief transient blips (< 30s) return
+/// directly to `Focusing` without showing a 2.5-minute post-meeting buffer.
+pub const MIN_SUPPRESSION_FOR_GRACE_SEC: u64 = 30;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -104,6 +108,8 @@ pub struct UiSnapshot {
     pub unlock_challenge: Option<UnlockChallenge>,
     pub suppression_reasons: Vec<SuppressionReason>,
     pub grace_remaining_sec: u32,
+    #[serde(default)]
+    pub grace_trigger_reason: Option<SuppressionReason>,
     pub consecutive_skips: u32,
     pub completed_micros_since_long: u32,
     pub long_every_n_micros: u32,
@@ -143,6 +149,9 @@ pub struct FsmEngine {
 
     /// Soft-landing timer after suppression lifts.
     grace_started_ms: u64,
+    suppressed_started_ms: Option<u64>,
+    suppressed_primary_reason: Option<SuppressionReason>,
+    grace_trigger_reason: Option<SuppressionReason>,
     last_suppression_reasons: Vec<SuppressionReason>,
     /// Suppression reasons already active when the user manually clicked "Break Now",
     /// so an explicit manual break is not aborted 500ms later by pre-existing suppression.
@@ -178,6 +187,9 @@ impl FsmEngine {
             active_friction: None,
             active_challenge: None,
             grace_started_ms: 0,
+            suppressed_started_ms: None,
+            suppressed_primary_reason: None,
+            grace_trigger_reason: None,
             last_suppression_reasons: Vec::new(),
             manual_break_ignored_reasons: Vec::new(),
             screen_locked_since_ms: None,
@@ -328,7 +340,7 @@ impl FsmEngine {
                     cmds.push(Command::DismissOverlaysImmediately {
                         reason: DismissReason::Suppressed,
                     });
-                    self.phase = Phase::Suppressed;
+                    self.enter_suppressed(now_ms, None);
                     return cmds;
                 }
                 Phase::BreakLocked | Phase::BreakSkippable => {
@@ -338,13 +350,17 @@ impl FsmEngine {
                     self.active_challenge = None;
                     self.active_friction = None;
                     self.manual_break_ignored_reasons.clear();
-                    self.phase = Phase::Suppressed;
+                    self.enter_suppressed(now_ms, None);
                     return cmds;
                 }
                 Phase::Focusing | Phase::PostSuppressionGrace => {
-                    self.phase = Phase::Suppressed;
+                    self.enter_suppressed(now_ms, None);
                 }
-                Phase::Suppressed => {}
+                Phase::Suppressed => {
+                    if let Some(first) = self.last_suppression_reasons.first() {
+                        self.suppressed_primary_reason = Some(first.clone());
+                    }
+                }
             }
         }
 
@@ -376,8 +392,21 @@ impl FsmEngine {
                         .min(self.target_interval_ms);
                 }
                 if !suppressed_now {
-                    self.phase = Phase::PostSuppressionGrace;
-                    self.grace_started_ms = now_ms;
+                    let suppressed_ms = self
+                        .suppressed_started_ms
+                        .map(|start| now_ms.saturating_sub(start))
+                        .unwrap_or(0);
+                    self.suppressed_started_ms = None;
+                    let trigger_reason = self.suppressed_primary_reason.take();
+
+                    if suppressed_ms >= MIN_SUPPRESSION_FOR_GRACE_SEC * 1000 {
+                        self.phase = Phase::PostSuppressionGrace;
+                        self.grace_started_ms = now_ms;
+                        self.grace_trigger_reason = trigger_reason;
+                    } else {
+                        self.grace_trigger_reason = None;
+                        self.phase = Phase::Focusing;
+                    }
                 }
             }
             Phase::PostSuppressionGrace => {
@@ -392,6 +421,7 @@ impl FsmEngine {
                 }
                 let grace_ms = u64::from(self.config.suppression.post_meeting_grace_sec) * 1000;
                 if now_ms.saturating_sub(self.grace_started_ms) >= grace_ms {
+                    self.grace_trigger_reason = None;
                     let pre_cue_ms = u64::from(self.config.anti_habit.pre_cue_sec) * 1000;
                     if self.active_ms >= self.target_interval_ms.saturating_sub(pre_cue_ms) {
                         self.enter_pre_break_cue(now_ms, &mut cmds);
@@ -661,6 +691,9 @@ impl FsmEngine {
     /// Triggered from the menu bar ("立即进入微休").
     pub fn trigger_break_now(&mut self, now_ms: u64, kind: BreakKind) -> Vec<Command> {
         self.manual_break_ignored_reasons = self.last_suppression_reasons.clone();
+        self.suppressed_started_ms = None;
+        self.suppressed_primary_reason = None;
+        self.grace_trigger_reason = None;
         let mut cmds = Vec::new();
         self.enter_break_locked(now_ms, kind, &mut cmds);
         cmds
@@ -729,7 +762,7 @@ impl FsmEngine {
 
     pub fn pause_for(&mut self, now_ms: u64, duration_sec: u64) -> Vec<Command> {
         self.suppression.pause_for(now_ms, duration_sec);
-        self.force_enter_suppressed()
+        self.force_enter_suppressed(now_ms, SuppressionReason::ManualPause)
     }
 
     pub fn pause_until_display_disconnect(
@@ -742,10 +775,22 @@ impl FsmEngine {
         }
         self.suppression
             .pause_until_display_disconnect(external_ids);
-        self.force_enter_suppressed()
+        self.force_enter_suppressed(now_ms, SuppressionReason::PausedUntilDisplayDisconnect)
     }
 
-    fn force_enter_suppressed(&mut self) -> Vec<Command> {
+    fn enter_suppressed(&mut self, now_ms: u64, explicit_reason: Option<SuppressionReason>) {
+        if self.phase != Phase::Suppressed {
+            self.suppressed_started_ms = Some(now_ms);
+            self.suppressed_primary_reason = explicit_reason
+                .or_else(|| self.last_suppression_reasons.first().cloned());
+            self.grace_trigger_reason = None;
+        } else if let Some(reason) = explicit_reason {
+            self.suppressed_primary_reason = Some(reason);
+        }
+        self.phase = Phase::Suppressed;
+    }
+
+    fn force_enter_suppressed(&mut self, now_ms: u64, reason: SuppressionReason) -> Vec<Command> {
         let mut cmds = Vec::new();
         if matches!(
             self.phase,
@@ -758,7 +803,7 @@ impl FsmEngine {
         }
         self.active_challenge = None;
         self.active_friction = None;
-        self.phase = Phase::Suppressed;
+        self.enter_suppressed(now_ms, Some(reason));
         cmds
     }
 
@@ -770,6 +815,9 @@ impl FsmEngine {
                 SuppressionReason::ManualPause | SuppressionReason::PausedUntilDisplayDisconnect
             )
         }) {
+            self.suppressed_started_ms = None;
+            self.suppressed_primary_reason = None;
+            self.grace_trigger_reason = None;
             self.phase = Phase::Focusing;
         }
     }
@@ -779,6 +827,9 @@ impl FsmEngine {
         self.reset_micro_progress();
         self.active_challenge = None;
         self.active_friction = None;
+        self.suppressed_started_ms = None;
+        self.suppressed_primary_reason = None;
+        self.grace_trigger_reason = None;
         self.phase = Phase::Focusing;
         vec![
             Command::HidePreBreakHud,
@@ -855,6 +906,11 @@ impl FsmEngine {
             unlock_challenge: self.active_challenge.clone(),
             suppression_reasons: self.last_suppression_reasons.clone(),
             grace_remaining_sec,
+            grace_trigger_reason: if self.phase == Phase::PostSuppressionGrace {
+                self.grace_trigger_reason.clone()
+            } else {
+                None
+            },
             consecutive_skips: self.runtime.consecutive_skips,
             completed_micros_since_long: self.runtime.completed_micros_since_long,
             long_every_n_micros: self.config.schedule.long_every_n_micros,
@@ -1048,17 +1104,24 @@ mod tests {
         meeting.idle_sec = 600.0;
 
         fsm.tick(0, &meeting);
-        let (t, _) = step_seconds(&mut fsm, 0, 60, &meeting);
+        // 5s window debounce + 60s passive meeting viewing fills the full micro interval debt.
+        let (t, _) = step_seconds(&mut fsm, 0, 65, &meeting);
         assert_eq!(fsm.phase(), Phase::Suppressed);
         assert_eq!(fsm.snapshot(t).next_break_in_sec, 0);
 
-        // Meeting ends -> soft landing grace (15s in fast_config) -> immediately enters PreBreakCue.
+        // Meeting ends after >= 30s suppression -> soft landing grace (15s in fast_config)
+        // preserving the trigger reason -> immediately enters PreBreakCue.
         let mut after = active_signals();
         after.idle_sec = 10.0;
         let (t, _) = step_seconds(&mut fsm, t, 1, &after);
         assert_eq!(fsm.phase(), Phase::PostSuppressionGrace);
-        let (_, _) = step_seconds(&mut fsm, t, 15, &after);
+        assert_eq!(
+            fsm.snapshot(t).grace_trigger_reason,
+            Some(SuppressionReason::MeetingWindow)
+        );
+        let (t, _) = step_seconds(&mut fsm, t, 15, &after);
         assert_eq!(fsm.phase(), Phase::PreBreakCue);
+        assert_eq!(fsm.snapshot(t).grace_trigger_reason, None);
     }
 
     #[test]
@@ -1214,7 +1277,9 @@ mod tests {
 
     #[test]
     fn mic_debounce_ignores_brief_voice_and_suppresses_real_call() {
-        let mut fsm = FsmEngine::new(fast_config(), RuntimeState::default());
+        let mut cfg = fast_config();
+        cfg.schedule.micro_interval_sec = 120;
+        let mut fsm = FsmEngine::new(cfg, RuntimeState::default());
         let mut sig = active_signals();
         sig.mic_active = true;
 
@@ -1227,13 +1292,58 @@ mod tests {
         let (t, _) = step_seconds(&mut fsm, t, 1, &sig);
         assert_eq!(fsm.phase(), Phase::Suppressed);
 
-        // Ending call transitions to PostSuppressionGrace (15s in fast_config)
+        // Sustaining call for >= 30s before hanging up enters PostSuppressionGrace with cause.
+        let (t, _) = step_seconds(&mut fsm, t, 30, &sig);
         sig.mic_active = false;
         let (t, _) = step_seconds(&mut fsm, t, 1, &sig);
         assert_eq!(fsm.phase(), Phase::PostSuppressionGrace);
+        assert_eq!(
+            fsm.snapshot(t).grace_trigger_reason,
+            Some(SuppressionReason::MicOrCamera)
+        );
 
-        let (_, _) = step_seconds(&mut fsm, t, 15, &sig);
+        let (t, _) = step_seconds(&mut fsm, t, 15, &sig);
         assert_eq!(fsm.phase(), Phase::Focusing);
+        assert_eq!(fsm.snapshot(t).grace_trigger_reason, None);
+    }
+
+    #[test]
+    fn transient_window_popup_debounced_and_brief_suppression_skips_grace() {
+        let mut fsm = FsmEngine::new(fast_config(), RuntimeState::default());
+        let mut popup = active_signals();
+        popup.screen_sharing_active = true;
+
+        // Single-scan transient popup lasting 4s (< 5s debounce) never suppresses or enters grace.
+        fsm.tick(0, &popup);
+        let (t, _) = step_seconds(&mut fsm, 0, 4, &popup);
+        assert_eq!(fsm.phase(), Phase::Focusing);
+
+        let clear = active_signals();
+        let (t, _) = step_seconds(&mut fsm, t, 1, &clear);
+        assert_eq!(fsm.phase(), Phase::Focusing);
+        assert_eq!(fsm.snapshot(t).grace_trigger_reason, None);
+
+        // Brief suppression (< 30s) returns straight to Focusing without a 150s post-meeting grace.
+        let mut brief_meeting = active_signals();
+        brief_meeting.meeting_window_active = true;
+        let (t, _) = step_seconds(&mut fsm, t, 6, &brief_meeting);
+        assert_eq!(fsm.phase(), Phase::Suppressed);
+        let (t, _) = step_seconds(&mut fsm, t, 10, &brief_meeting);
+        assert_eq!(fsm.phase(), Phase::Suppressed);
+
+        let (t, _) = step_seconds(&mut fsm, t, 1, &clear);
+        assert_eq!(fsm.phase(), Phase::Focusing);
+        assert_eq!(fsm.snapshot(t).grace_trigger_reason, None);
+
+        // Real sustained screen sharing (>= 30s suppressed) enters grace and exposes the reason.
+        let (t, _) = step_seconds(&mut fsm, t, 36, &popup);
+        assert_eq!(fsm.phase(), Phase::Suppressed);
+        let (t, _) = step_seconds(&mut fsm, t, 1, &clear);
+        assert_eq!(fsm.phase(), Phase::PostSuppressionGrace);
+        assert_eq!(
+            fsm.snapshot(t).grace_trigger_reason,
+            Some(SuppressionReason::ScreenSharing)
+        );
     }
 
     #[test]
@@ -1370,14 +1480,18 @@ unlock_mode = "hold_esc"
         fsm.pause_until_display_disconnect(1000, vec![disp_id]);
         assert_eq!(fsm.phase(), Phase::Suppressed);
 
-        // Still plugged in -> stays Suppressed
-        fsm.tick(2000, &with_ext);
+        // Still plugged in for 30s -> stays Suppressed
+        fsm.tick(31_000, &with_ext);
         assert_eq!(fsm.phase(), Phase::Suppressed);
 
-        // Unplugged -> transitions to PostSuppressionGrace then Focusing
+        // Unplugged -> transitions to PostSuppressionGrace with cause preserved
         let unplugged = active_signals();
-        fsm.tick(3000, &unplugged);
+        fsm.tick(32_000, &unplugged);
         assert_eq!(fsm.phase(), Phase::PostSuppressionGrace);
+        assert_eq!(
+            fsm.snapshot(32_000).grace_trigger_reason,
+            Some(SuppressionReason::PausedUntilDisplayDisconnect)
+        );
     }
 
     #[test]

@@ -349,6 +349,38 @@ function formatSuppressionReason(
   }
 }
 
+function formatGraceCause(
+  reason: { kind: string; detail?: string },
+  en: boolean,
+): string {
+  switch (reason.kind) {
+    case "mic_or_camera":
+      return en ? "Call / Mic" : "音视频通话";
+    case "display_mirrored":
+      return en ? "Mirroring" : "屏幕镜像";
+    case "air_play_active":
+      return en ? "AirPlay" : "无线投屏";
+    case "unfamiliar_display":
+      return en
+        ? `Display${reason.detail ? ` ${reason.detail}` : ""}`
+        : `陌生外接屏${reason.detail ? ` ${reason.detail}` : ""}`;
+    case "meeting_window":
+      return en ? "Meeting" : "线上会议";
+    case "screen_sharing":
+      return en ? "Screen Sharing" : "屏幕共享";
+    case "presentation_app":
+      return en ? "Presentation" : "演示放映";
+    case "system_dnd":
+      return en ? "Do Not Disturb" : "系统勿扰";
+    case "manual_pause":
+      return en ? "Manual Pause" : "手动暂停";
+    case "paused_until_display_disconnect":
+      return en ? "Display Pause" : "外接屏暂停";
+    default:
+      return en ? "Shield" : "静默保护";
+  }
+}
+
 function formatStatus(snap: UiSnapshot): string {
   const en = snap.language === "en";
   switch (snap.phase) {
@@ -378,10 +410,19 @@ function formatStatus(snap: UiSnapshot): string {
       const label = formatSuppressionReason(primary, en);
       return en ? `Shield active · ${label}` : `静默保护 · ${label}`;
     }
-    case "post_suppression_grace":
+    case "post_suppression_grace": {
+      const cause = snap.grace_trigger_reason
+        ? formatGraceCause(snap.grace_trigger_reason, en)
+        : null;
+      if (cause) {
+        return en
+          ? `Soft landing (after ${cause}) · ${snap.grace_remaining_sec}s`
+          : `会后缓冲（上次：${cause}）· ${snap.grace_remaining_sec}s`;
+      }
       return en
         ? `Soft landing · ${snap.grace_remaining_sec}s`
         : `会后缓冲 · ${snap.grace_remaining_sec}s`;
+    }
   }
 }
 
